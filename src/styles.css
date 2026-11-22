@@ -12,6 +12,7 @@
 }
 .gfm-fold-button {
   appearance: none;
+  position: relative;
   background: none;
   border: 0;
   color: inherit;
@@ -40,7 +41,18 @@
   transform: rotate(90deg) translateX(.08em);
 }
 .gfm-fold-button:hover { background: var(--control-transparent-bgColor-hover, rgba(127, 127, 127, .12)); }
-.gfm-fold-button:focus-visible, .gfm-fold-button.gfm-fold-nav-current, .gfm-fold-toolbar select:focus-visible, .gfm-fold-nav-button:focus-visible, .gfm-fold-guide button:focus-visible { outline: 2px solid var(--focus-outlineColor, currentColor); outline-offset: 2px; }
+.gfm-fold-button:focus-visible, .gfm-fold-toolbar select:focus-visible, .gfm-fold-nav-button:focus-visible, .gfm-fold-guide button:focus-visible { outline: 2px solid var(--focus-outlineColor, currentColor); outline-offset: 2px; }
+.gfm-fold-button.gfm-fold-nav-current { outline: none; }
+.gfm-fold-button.gfm-fold-nav-current::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -.4em;
+  width: 3px;
+  border-radius: 2px;
+  background: currentColor;
+}
 .gfm-fold-toolbar { position: sticky; top: calc(6rem + 15px); z-index: 1; transform: translateY(-15px); display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: .4rem; width: max-content; max-width: 100%; margin: 0 0 calc(.25rem - 15px) auto; padding: .2rem; border: 1px solid var(--borderColor-default, currentColor); border-radius: 8px; background: var(--bgColor-default, Canvas); box-shadow: 0 2px 8px rgba(0, 0, 0, .12); color: inherit; }
 .markdown-body.gfm-fold-fixed-toolbar::before { content: ''; display: block; height: var(--gfm-fold-toolbar-space, 0px); }
 .gfm-fold-toolbar.gfm-fold-toolbar-fixed { position: fixed; transform: none; margin-right: 0; }

@@ -188,6 +188,23 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
       await expect(navigationButton).toHaveAttribute('aria-pressed', 'true');
       await expect(navigationButton).toHaveText('Exit ⎋');
       await expect(current).toHaveAttribute('aria-label', 'Collapse section: One');
+      const currentStyle = await current.evaluate(button => {
+        const bar = getComputedStyle(button, '::after');
+        return {
+          outline: getComputedStyle(button).outlineStyle,
+          barContent: bar.content,
+          barWidth: bar.width,
+          barColor: bar.backgroundColor,
+          textColor: getComputedStyle(button).color,
+        };
+      });
+      expect(currentStyle).toEqual({
+        outline: 'none',
+        barContent: '""',
+        barWidth: '3px',
+        barColor: currentStyle.textColor,
+        textColor: currentStyle.textColor,
+      });
       await page.keyboard.press('?');
       await expect(guide).toBeVisible();
       await page.keyboard.press('Escape');
@@ -196,6 +213,7 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
       await expect(current).toBeFocused();
       await page.keyboard.press('j');
       await expect(current).toHaveAttribute('aria-label', 'Collapse section: Two');
+      expect(await page.locator('.gfm-fold-button').first().evaluate(button => getComputedStyle(button, '::after').content)).toBe('none');
       await page.keyboard.press('k');
       await expect(current).toHaveAttribute('aria-label', 'Collapse section: One');
       const plainArrowsAreUnmapped = await current.evaluate(button =>
@@ -273,6 +291,7 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
       await expect(page.locator('.gfm-fold-toolbar select')).toBeFocused();
       await page.keyboard.press('Tab');
       await expect(page.locator('.gfm-fold-button').first()).toBeFocused();
+      expect(await page.locator('.gfm-fold-button').first().evaluate(button => getComputedStyle(button).outlineStyle)).toBe('solid');
 
       await navigationButton.click();
       await page.keyboard.press('Shift+ArrowLeft');
