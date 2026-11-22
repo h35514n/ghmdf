@@ -56,7 +56,6 @@ class Controller {
   private toolbar?: HTMLElement;
   private navigationButton?: HTMLButtonElement;
   private guideDialog?: HTMLDialogElement;
-  private sequenceStatus?: HTMLElement;
   private currentSection?: Section;
   private pendingFoldPrefix = false;
   private returnFocus: HTMLElement | null = null;
@@ -160,11 +159,6 @@ class Controller {
       this.closeGuide();
     });
     this.guideDialog = dialog;
-    const sequenceStatus = document.createElement('div');
-    sequenceStatus.className = 'gfm-fold-nav-sequence';
-    sequenceStatus.setAttribute('role', 'status');
-    sequenceStatus.hidden = true;
-    this.sequenceStatus = sequenceStatus;
     const select = document.createElement('select');
     select.setAttribute('aria-label', 'Markdown folding commands');
     const options: [string, string][] = [['', 'Folding'], ['collapse-all', 'Collapse all'], ['expand-all', 'Expand all']];
@@ -180,7 +174,7 @@ class Controller {
       select.value = '';
       this.save();
     });
-    toolbar.append(sequenceStatus, navigationButton, select, dialog);
+    toolbar.append(navigationButton, select, dialog);
     return toolbar;
   }
 
@@ -236,10 +230,6 @@ class Controller {
 
   private setFoldPrefix(pending: boolean): void {
     this.pendingFoldPrefix = pending;
-    if (this.sequenceStatus) {
-      this.sequenceStatus.textContent = pending ? 'z … press o, c, r, m, a, z, t, b, or Shift+O' : '';
-      this.sequenceStatus.hidden = !pending;
-    }
   }
 
   private runFoldCommand(key: string, current: Section): void {

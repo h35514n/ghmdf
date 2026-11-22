@@ -19,7 +19,7 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
       await page.goto(`https://${host}/owner/repo`);
       await expect(page.locator('.gfm-fold-button')).toHaveCount(3);
       await expect(page.locator('.markdown-body > .gfm-fold-toolbar')).toHaveCount(1);
-      await page.addStyleTag({ content: 'body { min-height: 1800px; } .markdown-body > .markdown-heading { margin-top: 24px; } .markdown-body > :first-child { margin-top: 0 !important; }' });
+      await page.addStyleTag({ content: 'body { padding-top: 160px; min-height: 3000px; } .markdown-body { min-height: 1600px; } .markdown-body > .markdown-heading { margin-top: 24px; } .markdown-body > :first-child { margin-top: 0 !important; }' });
       const contentGap = await page.evaluate(() => {
         const toolbar = document.querySelector('.gfm-fold-toolbar')!.getBoundingClientRect();
         const root = document.querySelector('.markdown-body')!.getBoundingClientRect();
@@ -30,15 +30,18 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
       expect(contentGap.headingGap).toBeLessThan(8);
       await page.evaluate(() => window.scrollTo(0, 600));
       const toolbarTop = await page.locator('.gfm-fold-toolbar').evaluate(element => element.getBoundingClientRect().top);
-      expect(toolbarTop).toBeLessThan(0);
+      expect(toolbarTop).toBeCloseTo(96, 0);
       const centerOffset = await page.locator('.gfm-fold-toolbar').evaluate(element => {
         const toolbar = element.getBoundingClientRect();
         const parent = element.parentElement!.getBoundingClientRect();
         return Math.abs((toolbar.left + toolbar.right - parent.left - parent.right) / 2);
       });
       expect(centerOffset).toBeLessThan(2);
+      await expect(page.locator('.gfm-fold-nav-button')).toBeInViewport();
+      await expect(page.locator('.gfm-fold-toolbar select')).toBeInViewport();
+      await page.evaluate(() => window.scrollTo(0, 1900));
       await expect(page.locator('.gfm-fold-nav-button')).not.toBeInViewport();
-      await expect(page.locator('.gfm-fold-toolbar select')).not.toBeInViewport();
+      await page.evaluate(() => window.scrollTo(0, 600));
       await page.locator('.gfm-fold-button').first().focus();
       await page.keyboard.press('Enter');
       await expect(page.locator('h2')).toBeHidden();
@@ -309,14 +312,14 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
       expect(await page.locator('.gfm-fold-button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-expanded')))).toEqual(foldStates);
 
       await page.keyboard.press('z');
-      await expect(page.locator('.gfm-fold-nav-sequence')).toBeVisible();
+      await expect(page.locator('.gfm-fold-nav-sequence')).toHaveCount(0);
       await page.keyboard.press('j');
-      await expect(page.locator('.gfm-fold-nav-sequence')).toBeHidden();
+      await expect(page.locator('.gfm-fold-nav-sequence')).toHaveCount(0);
       await expect(current).toHaveAttribute('aria-label', 'Collapse section: Inner');
       await page.keyboard.press('z');
       await page.keyboard.press('Escape');
       await expect(guide).toBeHidden();
-      await expect(page.locator('.gfm-fold-nav-sequence')).toBeHidden();
+      await expect(page.locator('.gfm-fold-nav-sequence')).toHaveCount(0);
       await expect(navigationButton).toBeFocused();
       await expect(menu).toBeVisible();
     } finally {
