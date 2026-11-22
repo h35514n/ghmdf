@@ -99,12 +99,7 @@ Implement the following commands:
 | Toggle section | Collapse or expand the current section |
 | Collapse all | Collapse every section |
 | Expand all | Expand every section |
-| Collapse to level N | Collapse headings at level N and deeper |
-| Expand to level N | Expand headings at levels 1 through N, while collapsing deeper headings |
-
-Provide a small document-level toolbar for these commands.
-
-For the MVP, the toolbar may use a compact dropdown or menu.
+Provide a small document-level toolbar with a button to enter keyboard navigation. Global commands are available in navigation mode.
 
 Global commands must behave consistently even when some sections are hidden by collapsed ancestors.
 
@@ -125,7 +120,7 @@ Required behavior:
 - `?` opens a modal shortcut guide while the mode is active. Its close button or `Escape` closes the guide and returns focus to the selected heading while leaving the mode active.
 - Outside the guide, `Escape` leaves the mode and restores prior focus when possible. `Shift+Tab` leaves the mode and moves focus backward normally.
 - The entry shortcut is inactive in editable fields and open dialogs; navigation mode ends on client-side navigation or document rerender.
-- Place **Nav ^⌥f** to the left of the **Folding** menu, aligned to the padded right edge of the surrounding Markdown panel even when the Markdown body is narrower. The controls stay visible while scrolling within the Markdown container, with clearance below GitHub's header, and leave view at the container's end. Entering the mode does not display the guide or an inline key-sequence hint.
+- Place **Nav ^⌥f** at the padded right edge of the surrounding Markdown panel even when the Markdown body is narrower. The button stays visible while scrolling within the Markdown container, with clearance below GitHub's header, and leaves view at the container's end. Entering the mode does not display the guide or an inline key-sequence hint.
 
 Intercept plain `Tab` only while fold-navigation mode is active and a disclosure button is selected. Keep native `Tab` behavior elsewhere, including inside the shortcut guide.
 
@@ -346,8 +341,8 @@ The MVP is complete when:
 3. Clicking a triangle collapses the correct section.
 4. Nested sections follow the specified hierarchical semantics.
 5. Expanding a parent preserves independently collapsed child sections.
-6. A document-level control can collapse or expand all sections.
-7. A user can control visibility by heading depth.
+6. Navigation mode can collapse or expand all sections.
+7. A user can move between visible headings and toggle sections by keyboard.
 8. Folding state survives reloading and revisiting a document.
 9. GitHub's links, anchors, navigation, and normal Markdown presentation continue to work.
 10. No controls appear in unsupported content areas.

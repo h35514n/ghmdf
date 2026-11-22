@@ -1,4 +1,4 @@
-import { applyVisibility, buildDocument, cleanupDocument, setAll, setDepth, type FoldDocument, type Section } from './folding';
+import { applyVisibility, buildDocument, cleanupDocument, setAll, type FoldDocument, type Section } from './folding';
 
 const active = new Map<HTMLElement, Controller>();
 const memory = new Map<string, string[]>();
@@ -123,7 +123,7 @@ class Controller {
       section.heading.insertBefore(button, section.heading.firstChild);
       section.button = button;
     }
-    this.toolbar = this.makeToolbar(doc);
+    this.toolbar = this.makeToolbar();
     this.fixedToolbar = hasOverflowAncestor(this.root);
     if (this.fixedToolbar) {
       this.root.classList.add('gfm-fold-fixed-toolbar');
@@ -140,7 +140,7 @@ class Controller {
     this.observe();
   }
 
-  private makeToolbar(doc: FoldDocument): HTMLElement {
+  private makeToolbar(): HTMLElement {
     const toolbar = document.createElement('div');
     toolbar.className = 'gfm-fold-toolbar';
     const navigationButton = document.createElement('button');
@@ -203,22 +203,7 @@ class Controller {
       this.closeGuide();
     });
     this.guideDialog = dialog;
-    const select = document.createElement('select');
-    select.setAttribute('aria-label', 'Markdown folding commands');
-    const options: [string, string][] = [['', 'Folding'], ['collapse-all', 'Collapse all'], ['expand-all', 'Expand all']];
-    for (let level = 1; level <= 6; level++) options.push([`collapse-${level}`, `Collapse at level ${level}`]);
-    for (let level = 1; level <= 6; level++) options.push([`expand-${level}`, `Expand through level ${level}`]);
-    for (const [value, label] of options) select.add(new Option(label, value));
-    select.addEventListener('change', () => {
-      const action = select.value;
-      if (action === 'collapse-all') setAll(doc, true);
-      else if (action === 'expand-all') setAll(doc, false);
-      else if (action.startsWith('collapse-')) setDepth(doc, Number(action.slice(9)));
-      else if (action.startsWith('expand-')) setDepth(doc, Number(action.slice(7)) + 1);
-      select.value = '';
-      this.save();
-    });
-    toolbar.append(navigationButton, select, dialog);
+    toolbar.append(navigationButton, dialog);
     return toolbar;
   }
 

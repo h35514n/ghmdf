@@ -120,11 +120,6 @@ export function setAll(doc: FoldDocument, collapsed: boolean): void {
   applyVisibility(doc);
 }
 
-export function setDepth(doc: FoldDocument, firstCollapsedLevel: number): void {
-  for (const section of doc.sections) section.collapsed = section.level >= firstCollapsedLevel;
-  applyVisibility(doc);
-}
-
 export function cleanupDocument(doc: FoldDocument): void {
   for (const section of doc.sections) {
     section.visibilityElement.classList.remove(HIDDEN);

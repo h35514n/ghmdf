@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
-import { applyVisibility, buildDocument, cleanupDocument, setAll, setDepth } from '../src/folding';
+import { applyVisibility, buildDocument, cleanupDocument, setAll } from '../src/folding';
 import { eligibleRoot } from '../src/index';
 
 afterEach(() => { document.body.innerHTML = ''; });
@@ -66,11 +66,12 @@ describe('section model', () => {
     cleanupDocument(doc);
   });
 
-  it('applies document-wide depth commands to hidden descendants', () => {
+  it('applies document-wide commands to hidden descendants', () => {
     const { doc } = fixture('<h1>A</h1><h2>B</h2><h3>C</h3>');
     setAll(doc, true);
-    setDepth(doc, 3);
-    expect(doc.sections.map(s => s.collapsed)).toEqual([false, false, true]);
+    expect(doc.sections.map(s => s.collapsed)).toEqual([true, true, true]);
+    setAll(doc, false);
+    expect(doc.sections.map(s => s.collapsed)).toEqual([false, false, false]);
     cleanupDocument(doc);
   });
 
