@@ -16,6 +16,8 @@ Open a repository README or a rendered `.md` or `.markdown` file. Select the tri
 
 Press **Alt+Shift+F** or choose **Navigate headings** to enter keyboard navigation. The mode starts at a visible heading near your reading position. Use Up/Down to move between visible headings, Left/Right to collapse or expand the current section (or move to its parent or first child), and Home/End to jump to the first or last visible heading. Shift+Left collapses all; Shift+Right expands all. Enter or Space toggles the focused section. Escape leaves the mode and returns to your prior focus when possible; Tab leaves it and moves focus normally. The shortcut does not activate while typing in an editable field or while a dialog is open.
 
+Fold navigation also accepts Evil-style sequences: `z o` opens the current section, `z c` closes it, and `z a` toggles it. `z r` opens all sections, `z m` closes all, and `z O` (capital O) opens the current section and every descendant. The `z` sequences work only while fold navigation is active. The toolbar shows these shortcuts in a vertical guide during navigation.
+
 ## Develop
 
 Run `npm run typecheck`, `npm test`, and `npm run build`. Browser tests use Chromium and the built extension: run `npx playwright install chromium` once, then `npm run test:browser`.

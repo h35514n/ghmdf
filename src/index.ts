@@ -56,7 +56,9 @@ class Controller {
   private toolbar?: HTMLElement;
   private navigationButton?: HTMLButtonElement;
   private navigationHint?: HTMLElement;
+  private sequenceStatus?: HTMLElement;
   private currentSection?: Section;
+  private pendingFoldPrefix = false;
   private returnFocus: HTMLElement | null = null;
   private observer?: MutationObserver;
   private disposed = false;
@@ -109,11 +111,38 @@ class Controller {
       else this.enterNavigation();
     });
     this.navigationButton = navigationButton;
-    const hint = document.createElement('span');
+    const hint = document.createElement('div');
     hint.className = 'gfm-fold-nav-hint';
-    hint.textContent = '↑↓ headings · ←→ sections · Shift+←/→ all · Enter/Space toggle · Esc exit';
-    hint.setAttribute('role', 'status');
     hint.hidden = true;
+    const guide: [string, string][] = [
+      ['↑ / ↓', 'Previous / next heading'],
+      ['← / →', 'Collapse / expand or move to parent / child'],
+      ['Shift+← / →', 'Collapse / expand all'],
+      ['Enter / Space', 'Toggle section'],
+      ['z o', 'Open section'],
+      ['z c', 'Close section'],
+      ['z r', 'Open all sections'],
+      ['z m', 'Close all sections'],
+      ['z a', 'Toggle section'],
+      ['z O', 'Open section and descendants'],
+      ['Esc / Tab', 'Leave navigation'],
+    ];
+    for (const [keys, description] of guide) {
+      const row = document.createElement('div');
+      row.className = 'gfm-fold-nav-guide-row';
+      const key = document.createElement('kbd');
+      key.textContent = keys;
+      const label = document.createElement('span');
+      label.textContent = description;
+      row.append(key, label);
+      hint.append(row);
+    }
+    const sequenceStatus = document.createElement('div');
+    sequenceStatus.className = 'gfm-fold-nav-sequence';
+    sequenceStatus.setAttribute('role', 'status');
+    sequenceStatus.hidden = true;
+    hint.append(sequenceStatus);
+    this.sequenceStatus = sequenceStatus;
     this.navigationHint = hint;
     const select = document.createElement('select');
     select.setAttribute('aria-label', 'Markdown folding commands');
@@ -130,7 +159,7 @@ class Controller {
       select.value = '';
       this.save();
     });
-    toolbar.append(hint, navigationButton, select);
+    toolbar.append(navigationButton, select, hint);
     return toolbar;
   }
 
@@ -171,6 +200,37 @@ class Controller {
     section.button?.focus();
   }
 
+  private setFoldPrefix(pending: boolean): void {
+    this.pendingFoldPrefix = pending;
+    if (this.sequenceStatus) {
+      this.sequenceStatus.textContent = pending ? 'z … press o, c, r, m, a, or Shift+O' : '';
+      this.sequenceStatus.hidden = !pending;
+    }
+  }
+
+  private runFoldCommand(key: string, current: Section): void {
+    if (!this.doc) return;
+    if (key === 'o') current.collapsed = false;
+    else if (key === 'c') current.collapsed = true;
+    else if (key === 'a') current.collapsed = !current.collapsed;
+    else if (key === 'r') for (const section of this.doc.sections) section.collapsed = false;
+    else if (key === 'm') for (const section of this.doc.sections) section.collapsed = true;
+    else if (key === 'O') {
+      const stack = [current];
+      while (stack.length) {
+        const section = stack.pop()!;
+        section.collapsed = false;
+        stack.push(...section.children);
+      }
+    }
+    applyVisibility(this.doc);
+    this.save();
+    const visible = this.visibleSections();
+    let target = current;
+    while (target.parent && !visible.includes(target)) target = target.parent;
+    if (target !== current) this.focusSection(target);
+  }
+
   enterNavigation(): void {
     if (!this.ready) return;
     if (navigationController && navigationController !== this) navigationController.exitNavigation(false);
@@ -185,6 +245,7 @@ class Controller {
   exitNavigation(restoreFocus: boolean): void {
     if (navigationController !== this) return;
     navigationController = null;
+    this.setFoldPrefix(false);
     if (this.navigationHint) this.navigationHint.hidden = true;
     this.currentSection?.button?.classList.remove('gfm-fold-nav-current');
     this.currentSection = undefined;
@@ -218,6 +279,22 @@ class Controller {
     }
     const current = this.currentSection;
     if (!current || document.activeElement !== current.button || !this.doc) return;
+    if (this.pendingFoldPrefix) {
+      if (['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) return;
+      this.setFoldPrefix(false);
+      if (!event.altKey && !event.ctrlKey && !event.metaKey && !event.repeat && ['o', 'c', 'r', 'm', 'a', 'O'].includes(event.key)) {
+        event.preventDefault();
+        event.stopPropagation();
+        this.runFoldCommand(event.key, current);
+        return;
+      }
+    }
+    if (!event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.repeat && event.key === 'z') {
+      event.preventDefault();
+      event.stopPropagation();
+      this.setFoldPrefix(true);
+      return;
+    }
     const visible = this.visibleSections();
     const position = visible.indexOf(current);
     let next: Section | undefined;

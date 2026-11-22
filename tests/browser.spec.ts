@@ -131,4 +131,87 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
       await context.close();
     }
   });
+
+  test(`uses Evil fold keys and a vertical guide on ${host}`, async ({}, testInfo) => {
+    const context = await chromium.launchPersistentContext(testInfo.outputPath('profile'), {
+      headless: true,
+      channel: 'chromium',
+      args: [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`],
+    });
+    try {
+      const page = await context.newPage();
+      await page.route(`https://${host}/**`, route => route.fulfill({ status: 200, contentType: 'text/html', body: navigationHtml }));
+      await page.goto(`https://${host}/owner/repo`);
+      const navigationButton = page.getByRole('button', { name: 'Navigate headings' });
+      const menu = page.locator('.gfm-fold-toolbar select');
+      const guide = page.locator('.gfm-fold-nav-hint');
+      const current = page.locator('.gfm-fold-nav-current');
+      const innerText = page.getByText('inner text');
+      const thirdText = page.getByText('third');
+      const fold = async (key: string) => {
+        await page.keyboard.press('z');
+        await page.keyboard.press(key === 'O' ? 'Shift+O' : key);
+      };
+      await expect(navigationButton).toBeVisible();
+      await navigationButton.click();
+      await expect(guide).toBeVisible();
+      await expect(page.locator('.gfm-fold-nav-guide-row')).toHaveCount(11);
+      await expect(page.locator('.gfm-fold-toolbar')).toHaveCSS('flex-direction', 'column');
+      const positions = await page.evaluate(() => {
+        const button = document.querySelector('.gfm-fold-nav-button')!.getBoundingClientRect();
+        const select = document.querySelector('.gfm-fold-toolbar select')!.getBoundingClientRect();
+        const guide = document.querySelector('.gfm-fold-nav-hint')!.getBoundingClientRect();
+        return [button.top, select.top, guide.top];
+      });
+      expect(positions[0]).toBeLessThan(positions[1]);
+      expect(positions[1]).toBeLessThan(positions[2]);
+
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('ArrowDown');
+      await expect(current).toHaveAttribute('aria-label', 'Collapse section: Inner');
+      await fold('c');
+      await expect(innerText).toBeHidden();
+      await fold('o');
+      await expect(innerText).toBeVisible();
+      await fold('a');
+      await expect(innerText).toBeHidden();
+      await fold('a');
+      await expect(innerText).toBeVisible();
+      await fold('m');
+      await expect(current).toHaveAttribute('aria-label', 'Expand section: One');
+      await expect(page.getByRole('heading', { name: 'Two' })).toBeHidden();
+      await fold('r');
+      await expect(page.getByRole('heading', { name: 'Two' })).toBeVisible();
+
+      await page.keyboard.press('End');
+      await fold('c');
+      await expect(thirdText).toBeHidden();
+      await page.keyboard.press('Home');
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('ArrowDown');
+      await fold('c');
+      await page.keyboard.press('ArrowUp');
+      await fold('c');
+      await fold('o');
+      await expect(page.getByRole('heading', { name: 'Inner' })).toBeVisible();
+      await expect(innerText).toBeHidden();
+      await fold('O');
+      await expect(innerText).toBeVisible();
+      await expect(thirdText).toBeHidden();
+
+      await page.keyboard.press('z');
+      await expect(page.locator('.gfm-fold-nav-sequence')).toBeVisible();
+      await page.keyboard.press('ArrowDown');
+      await expect(page.locator('.gfm-fold-nav-sequence')).toBeHidden();
+      await expect(current).toHaveAttribute('aria-label', 'Collapse section: Inner');
+      await page.keyboard.press('z');
+      await page.keyboard.press('Escape');
+      await expect(guide).toBeHidden();
+      await expect(page.locator('.gfm-fold-nav-sequence')).toBeHidden();
+      await expect(navigationButton).toBeFocused();
+      await expect(menu).toBeVisible();
+    } finally {
+      await context.close();
+    }
+  });
 }
