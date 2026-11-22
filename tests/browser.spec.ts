@@ -4,8 +4,62 @@ import { resolve } from 'node:path';
 const extensionPath = resolve('dist');
 const html = `<!doctype html><html><body><article class="markdown-body entry-content" itemprop="text"><div class="markdown-heading"><h1>One</h1><a id="one" class="anchor" href="#one">#</a></div><p>first</p><div class="markdown-heading"><h2>Two</h2><a id="two" class="anchor" href="#two">#</a></div><p>second</p><div class="markdown-heading"><h1>Three</h1><a id="three" class="anchor" href="#three">#</a></div><p>third</p></article></body></html>`;
 const navigationHtml = `<!doctype html><html><body><input aria-label="Search notes"><dialog>Dialog</dialog><div role="dialog" aria-modal="true" hidden>Inactive dialog</div><article class="markdown-body entry-content" itemprop="text"><div class="markdown-heading"><h1>One</h1><a id="one" class="anchor" href="#one">#</a></div><p>first</p><div class="markdown-heading"><h2>Two</h2><a id="two" class="anchor" href="#two">#</a></div><p>second</p><div class="markdown-heading"><h3>Inner</h3><a id="inner" class="anchor" href="#inner">#</a></div><p>inner text</p><div class="markdown-heading"><h1>Three</h1><a id="three" class="anchor" href="#three">#</a></div><p>third</p></article></body></html>`;
+const mermaidHtml = `<!doctype html><html><body><article class="markdown-body entry-content" itemprop="text"><div class="markdown-heading"><h1>Diagram</h1></div><div id="mermaid-host"></div><div class="markdown-heading"><h1>Following section</h1></div><p>following text</p></article></body></html>`;
 
 for (const host of ['github.com', 'tenant.ghe.com']) {
+  test(`keeps a delayed Mermaid iframe renderable while folded on ${host}`, async ({}, testInfo) => {
+    const context = await chromium.launchPersistentContext(testInfo.outputPath('profile'), {
+      headless: true,
+      channel: 'chromium',
+      args: [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`],
+    });
+    try {
+      const page = await context.newPage();
+      await page.route(`https://${host}/**`, route => route.fulfill({ status: 200, contentType: 'text/html', body: mermaidHtml }));
+      await page.goto(`https://${host}/owner/repo`);
+      const firstFold = page.locator('.gfm-fold-button').first();
+      const diagram = page.locator('#mermaid-host');
+      await expect(firstFold).toBeVisible();
+      await firstFold.click();
+      await expect(diagram).toBeHidden();
+      const followingTop = await page.getByRole('heading', { name: 'Following section' }).evaluate(element => element.getBoundingClientRect().top);
+      await diagram.evaluate(element => {
+        const frame = document.createElement('iframe');
+        frame.srcdoc = '<svg width="200" height="100"><rect width="120" height="50"></rect></svg>';
+        element.append(frame);
+      });
+      await page.waitForFunction(() => !!document.querySelector<HTMLIFrameElement>('#mermaid-host iframe')?.contentDocument?.querySelector('rect'));
+      const hiddenDiagram = await diagram.evaluate(element => {
+        const frame = element.querySelector('iframe')!;
+        const rect = frame.contentDocument!.querySelector<SVGRectElement>('rect')!;
+        return {
+          svgWidth: rect.getBBox().width,
+          height: element.getBoundingClientRect().height,
+          visibility: getComputedStyle(element).visibility,
+        };
+      });
+      expect(hiddenDiagram).toEqual({ svgWidth: 120, height: 0, visibility: 'hidden' });
+      const followingTopAfter = await page.getByRole('heading', { name: 'Following section' }).evaluate(element => element.getBoundingClientRect().top);
+      expect(followingTopAfter).toBeCloseTo(followingTop, 0);
+      await firstFold.focus();
+      await page.keyboard.press('Tab');
+      await expect(page.locator('.gfm-fold-button').nth(1)).toBeFocused();
+      await firstFold.click();
+      await expect(diagram).toBeVisible();
+      const expandedDiagram = await diagram.evaluate(element => {
+        const frame = element.querySelector('iframe')!;
+        return {
+          svgWidth: frame.contentDocument!.querySelector<SVGRectElement>('rect')!.getBBox().width,
+          height: element.getBoundingClientRect().height,
+        };
+      });
+      expect(expandedDiagram.svgWidth).toBe(120);
+      expect(expandedDiagram.height).toBeGreaterThan(0);
+    } finally {
+      await context.close();
+    }
+  });
+
   test(`folds, persists, and navigates on ${host}`, async ({}, testInfo) => {
     const context = await chromium.launchPersistentContext(testInfo.outputPath('profile'), {
       headless: true,

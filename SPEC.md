@@ -69,6 +69,7 @@ Each heading has an independent expanded/collapsed state.
 - Expanded: heading and section contents are visible, subject to ancestor visibility.
 - Collapsed: heading remains visible; all subsequent content belonging to its section is hidden.
 - Expanding a parent restores its descendants to their previous individual folding states.
+- Hidden rich-display iframes remain measurable while folded so asynchronously rendered diagrams can finish rendering without occupying space or receiving focus.
 
 Do not erase descendant state when a parent is collapsed.
 

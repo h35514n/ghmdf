@@ -1,4 +1,15 @@
 .gfm-fold-hidden { display: none !important; }
+.markdown-body:has(> .gfm-fold-toolbar) { position: relative; }
+/* Keep rich-display iframes in the render tree so diagrams can finish laying out while folded. */
+.gfm-fold-hidden:has(iframe) {
+  display: block !important;
+  position: absolute !important;
+  width: 100% !important;
+  height: 0 !important;
+  overflow: hidden !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
 .gfm-fold-button {
   appearance: none;
   background: none;
