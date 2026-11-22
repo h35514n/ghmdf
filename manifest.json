@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "GitHub Markdown Folding",
+  "version": "0.1.0",
+  "description": "Hierarchical folding for rendered GitHub Markdown.",
+  "permissions": ["storage"],
+  "content_scripts": [{
+    "matches": ["https://github.com/*", "https://*.ghe.com/*"],
+    "js": ["content.js"],
+    "css": ["styles.css"],
+    "run_at": "document_idle"
+  }]
+}

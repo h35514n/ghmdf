@@ -1,0 +1,42 @@
+.gfm-fold-hidden { display: none !important; }
+.gfm-fold-button {
+  appearance: none;
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  width: 1.5em;
+  height: 1.5em;
+  padding: 0;
+  margin: 0 .15em 0 -.2em;
+  border-radius: 4px;
+}
+.gfm-fold-button::before {
+  content: '';
+  display: block;
+  width: 0;
+  height: 0;
+  border: .34em solid transparent;
+  border-left-color: currentColor;
+  border-right: 0;
+  transform: translateX(.08em);
+}
+.gfm-fold-button[aria-expanded='true']::before {
+  transform: rotate(90deg) translateX(.08em);
+}
+.gfm-fold-button:hover { background: var(--control-transparent-bgColor-hover, rgba(127, 127, 127, .12)); }
+.gfm-fold-button:focus-visible, .gfm-fold-toolbar select:focus-visible { outline: 2px solid var(--focus-outlineColor, currentColor); outline-offset: 2px; }
+.gfm-fold-toolbar { display: flex; justify-content: flex-end; margin: 0 0 .5rem; color: inherit; }
+.gfm-fold-toolbar select {
+  color: inherit;
+  background: var(--bgColor-default, transparent);
+  border: 1px solid var(--borderColor-default, currentColor);
+  border-radius: 6px;
+  font: inherit;
+  font-size: .8rem;
+  padding: .2rem .4rem;
+}
