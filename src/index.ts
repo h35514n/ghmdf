@@ -382,7 +382,13 @@ class Controller {
         event.preventDefault();
         event.stopPropagation();
         if (event.key === 'z') current.heading.scrollIntoView({ block: 'center', inline: 'nearest' });
-        else if (event.key === 't') current.heading.scrollIntoView({ block: 'start', inline: 'nearest' });
+        else if (event.key === 't') {
+          const heading = current.heading;
+          const previousMargin = heading.style.scrollMarginTop;
+          heading.style.scrollMarginTop = '7rem';
+          heading.scrollIntoView({ block: 'start', inline: 'nearest', behavior: 'instant' });
+          heading.style.scrollMarginTop = previousMargin;
+        }
         else if (event.key === 'b') current.heading.scrollIntoView({ block: 'end', inline: 'nearest' });
         else this.runFoldCommand(event.key, current);
         return;

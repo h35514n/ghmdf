@@ -406,7 +406,7 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
       expect(await page.locator('.gfm-fold-button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-expanded')))).toEqual(foldStates);
       await fold('t');
       const topOffset = await current.evaluate(button => button.closest('h1,h2,h3,h4,h5,h6')!.getBoundingClientRect().top);
-      expect(Math.abs(topOffset)).toBeLessThan(2);
+      expect(Math.abs(topOffset - 112)).toBeLessThan(2);
       await expect(current).toHaveAttribute('aria-label', selected!);
       expect(await page.locator('.gfm-fold-button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-expanded')))).toEqual(foldStates);
       await fold('b');
