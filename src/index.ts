@@ -1,8 +1,20 @@
-import { applyVisibility, buildDocument, cleanupDocument, setAll, setDepth, type FoldDocument } from './folding';
+import { applyVisibility, buildDocument, cleanupDocument, setAll, setDepth, type FoldDocument, type Section } from './folding';
 
 const active = new Map<HTMLElement, Controller>();
 const memory = new Map<string, string[]>();
+let navigationController: Controller | null = null;
 let scanQueued = false;
+
+function isEntryShortcut(event: KeyboardEvent): boolean {
+  return event.code === 'KeyF' && event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey;
+}
+
+function blocksEntry(target: EventTarget | null): boolean {
+  if (target instanceof Element && target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"],[role="searchbox"],[role="combobox"]')) return true;
+  return [...document.querySelectorAll<HTMLElement>('dialog[open],[aria-modal="true"]')].some(element =>
+    element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden'
+  );
+}
 
 function pageKind(url: URL): 'readme' | 'file' | null {
   const parts = url.pathname.split('/').filter(Boolean);
@@ -42,6 +54,10 @@ async function loadState(key: string): Promise<string[]> {
 class Controller {
   private doc?: FoldDocument;
   private toolbar?: HTMLElement;
+  private navigationButton?: HTMLButtonElement;
+  private navigationHint?: HTMLElement;
+  private currentSection?: Section;
+  private returnFocus: HTMLElement | null = null;
   private observer?: MutationObserver;
   private disposed = false;
 
@@ -83,6 +99,22 @@ class Controller {
   private makeToolbar(doc: FoldDocument): HTMLElement {
     const toolbar = document.createElement('div');
     toolbar.className = 'gfm-fold-toolbar';
+    const navigationButton = document.createElement('button');
+    navigationButton.type = 'button';
+    navigationButton.className = 'gfm-fold-nav-button';
+    navigationButton.textContent = 'Navigate headings';
+    navigationButton.title = 'Navigate headings (Alt+Shift+F)';
+    navigationButton.addEventListener('click', () => {
+      if (navigationController === this) this.exitNavigation(true);
+      else this.enterNavigation();
+    });
+    this.navigationButton = navigationButton;
+    const hint = document.createElement('span');
+    hint.className = 'gfm-fold-nav-hint';
+    hint.textContent = '↑↓ headings · ←→ sections · Shift+←/→ all · Enter/Space toggle · Esc exit';
+    hint.setAttribute('role', 'status');
+    hint.hidden = true;
+    this.navigationHint = hint;
     const select = document.createElement('select');
     select.setAttribute('aria-label', 'Markdown folding commands');
     const options: [string, string][] = [['', 'Folding commands'], ['collapse-all', 'Collapse all'], ['expand-all', 'Expand all']];
@@ -98,8 +130,128 @@ class Controller {
       select.value = '';
       this.save();
     });
-    toolbar.append(select);
+    toolbar.append(hint, navigationButton, select);
     return toolbar;
+  }
+
+  get ready(): boolean {
+    return !this.disposed && !!this.doc?.sections.length && this.root.isConnected;
+  }
+
+  contains(element: Element): boolean {
+    return this.root.contains(element) || !!this.toolbar?.contains(element);
+  }
+
+  private visibleSections(): Section[] {
+    return this.doc?.sections.filter(section =>
+      section.button?.isConnected && !section.visibilityElement.classList.contains('gfm-fold-hidden')
+    ) ?? [];
+  }
+
+  private startingSection(): Section | undefined {
+    const visible = this.visibleSections();
+    const focused = document.activeElement;
+    const focusedSection = visible.find(section => section.button === focused);
+    if (focusedSection) return focusedSection;
+    if (focused && this.root.contains(focused)) {
+      let preceding: Section | undefined;
+      for (const section of visible) {
+        if (section.heading === focused || !!(section.heading.compareDocumentPosition(focused) & Node.DOCUMENT_POSITION_FOLLOWING)) preceding = section;
+        else break;
+      }
+      return preceding ?? visible[0];
+    }
+    return visible.find(section => section.heading.getBoundingClientRect().bottom > 0) ?? visible.at(-1);
+  }
+
+  private focusSection(section: Section): void {
+    this.currentSection?.button?.classList.remove('gfm-fold-nav-current');
+    this.currentSection = section;
+    section.button?.classList.add('gfm-fold-nav-current');
+    section.button?.focus();
+  }
+
+  enterNavigation(): void {
+    if (!this.ready) return;
+    if (navigationController && navigationController !== this) navigationController.exitNavigation(false);
+    const starting = this.startingSection();
+    if (!starting) return;
+    if (navigationController !== this) this.returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    navigationController = this;
+    if (this.navigationHint) this.navigationHint.hidden = false;
+    this.focusSection(starting);
+  }
+
+  exitNavigation(restoreFocus: boolean): void {
+    if (navigationController !== this) return;
+    navigationController = null;
+    if (this.navigationHint) this.navigationHint.hidden = true;
+    this.currentSection?.button?.classList.remove('gfm-fold-nav-current');
+    this.currentSection = undefined;
+    const prior = this.returnFocus;
+    this.returnFocus = null;
+    if (restoreFocus && prior?.isConnected && !prior.closest('.gfm-fold-hidden')) prior.focus();
+  }
+
+  handleFocus(target: EventTarget | null): void {
+    if (navigationController !== this) return;
+    if (target === this.navigationButton) return;
+    const section = this.visibleSections().find(item => item.button === target);
+    if (section) {
+      this.currentSection?.button?.classList.remove('gfm-fold-nav-current');
+      this.currentSection = section;
+      section.button?.classList.add('gfm-fold-nav-current');
+    } else this.exitNavigation(false);
+  }
+
+  handleNavigationKey(event: KeyboardEvent): void {
+    if (navigationController !== this) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      this.exitNavigation(true);
+      return;
+    }
+    if (event.key === 'Tab') {
+      this.exitNavigation(false);
+      return;
+    }
+    const current = this.currentSection;
+    if (!current || document.activeElement !== current.button || !this.doc) return;
+    const visible = this.visibleSections();
+    const position = visible.indexOf(current);
+    let next: Section | undefined;
+    if (event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey && event.key === 'ArrowLeft') {
+      setAll(this.doc, true);
+      this.save();
+      next = current;
+      while (next.parent && !this.visibleSections().includes(next)) next = next.parent;
+    } else if (event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey && event.key === 'ArrowRight') {
+      setAll(this.doc, false);
+      this.save();
+      next = current;
+    } else if (!event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      if (event.key === 'ArrowUp') next = visible[position - 1];
+      else if (event.key === 'ArrowDown') next = visible[position + 1];
+      else if (event.key === 'Home') next = visible[0];
+      else if (event.key === 'End') next = visible.at(-1);
+      else if (event.key === 'ArrowLeft') {
+        if (!current.collapsed) {
+          current.collapsed = true;
+          applyVisibility(this.doc);
+          this.save();
+        } else next = current.parent ?? undefined;
+      } else if (event.key === 'ArrowRight') {
+        if (current.collapsed) {
+          current.collapsed = false;
+          applyVisibility(this.doc);
+          this.save();
+        } else next = current.children[0];
+      } else return;
+    } else return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (next) this.focusSection(next);
   }
 
   private save(): void {
@@ -129,6 +281,7 @@ class Controller {
 
   dispose(): void {
     if (this.disposed) return;
+    this.exitNavigation(false);
     this.disposed = true;
     this.observer?.disconnect();
     this.toolbar?.remove();
@@ -165,6 +318,23 @@ export function startExtension(): void {
   window.addEventListener('popstate', scheduleScan);
   window.addEventListener('pageshow', scheduleScan);
   document.addEventListener('turbo:load', scheduleScan);
+  document.addEventListener('focusin', event => navigationController?.handleFocus(event.target));
+  document.addEventListener('keydown', event => {
+    if (event.defaultPrevented || event.isComposing) return;
+    if (navigationController) {
+      navigationController.handleNavigationKey(event);
+      return;
+    }
+    if (!isEntryShortcut(event) || event.repeat || blocksEntry(event.target)) return;
+    const focused = document.activeElement;
+    const controllers = [...active.values()].filter(controller => controller.ready);
+    const controller = controllers.find(item => focused instanceof Element && item.contains(focused)) ??
+      controllers.find(item => item.root.getBoundingClientRect().bottom > 0) ?? controllers.at(-1);
+    if (!controller) return;
+    event.preventDefault();
+    event.stopPropagation();
+    controller.enterNavigation();
+  }, true);
   scheduleScan();
 }
 

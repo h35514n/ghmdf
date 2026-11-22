@@ -29,9 +29,11 @@
   transform: rotate(90deg) translateX(.08em);
 }
 .gfm-fold-button:hover { background: var(--control-transparent-bgColor-hover, rgba(127, 127, 127, .12)); }
-.gfm-fold-button:focus-visible, .gfm-fold-toolbar select:focus-visible { outline: 2px solid var(--focus-outlineColor, currentColor); outline-offset: 2px; }
-.gfm-fold-toolbar { display: flex; justify-content: flex-end; margin: 0 0 .5rem; color: inherit; }
-.gfm-fold-toolbar select {
+.gfm-fold-button:focus-visible, .gfm-fold-button.gfm-fold-nav-current, .gfm-fold-toolbar select:focus-visible, .gfm-fold-nav-button:focus-visible { outline: 2px solid var(--focus-outlineColor, currentColor); outline-offset: 2px; }
+.gfm-fold-toolbar { display: flex; align-items: center; justify-content: flex-end; gap: .4rem; margin: 0 0 .5rem; color: inherit; flex-wrap: wrap; }
+.gfm-fold-nav-hint { font-size: .75rem; margin-right: auto; }
+.gfm-fold-nav-hint[hidden] { display: none; }
+.gfm-fold-nav-button, .gfm-fold-toolbar select {
   color: inherit;
   background: var(--bgColor-default, transparent);
   border: 1px solid var(--borderColor-default, currentColor);
@@ -40,3 +42,5 @@
   font-size: .8rem;
   padding: .2rem .4rem;
 }
+.gfm-fold-nav-button { cursor: pointer; }
+.gfm-fold-nav-button:hover { background: var(--control-transparent-bgColor-hover, rgba(127, 127, 127, .12)); }

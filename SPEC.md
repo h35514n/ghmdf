@@ -114,8 +114,11 @@ Provide keyboard folding controls, inspired by Org-mode.
 Required behavior:
 
 - `Enter` or `Space` on a focused disclosure button toggles its section.
-- An optional shortcut toggles the section associated with the currently focused heading.
-- An optional shortcut expands or collapses all sections.
+- `Alt+Shift+F` or the document toolbar's **Navigate headings** button enters a dedicated fold-navigation mode at a visible heading near the reading position.
+- In the mode, `Up` and `Down` move among visible headings; `Left` collapses the current section or moves to its parent; `Right` expands it or moves to its first child. `Home` and `End` move to the first and last visible headings. Navigation stops at the document boundaries.
+- In the mode, `Shift+Left` collapses all sections and `Shift+Right` expands all sections. If a command hides the focused heading, focus moves to its visible ancestor.
+- `Escape` leaves the mode and restores prior focus when possible. `Tab` leaves the mode and follows normal focus order.
+- The entry shortcut is inactive in editable fields and open dialogs; navigation mode ends on client-side navigation or document rerender.
 
 Do not globally intercept `Tab`, because that would interfere with browser accessibility and GitHub's existing keyboard behavior.
 
