@@ -2,7 +2,7 @@ import { test, expect, chromium } from '@playwright/test';
 import { resolve } from 'node:path';
 
 const extensionPath = resolve('dist');
-const html = `<!doctype html><html><body><article class="markdown-body entry-content" itemprop="text"><div class="markdown-heading"><h1>One</h1><a id="one" class="anchor" href="#one">#</a></div><p>first</p><div class="markdown-heading"><h2>Two</h2><a id="two" class="anchor" href="#two">#</a></div><p>second</p><div class="markdown-heading"><h1>Three</h1><a id="three" class="anchor" href="#three">#</a></div><p>third</p></article></body></html>`;
+const html = `<!doctype html><html><body><div class="file-frame"><article class="markdown-body entry-content" itemprop="text"><div class="markdown-heading"><h1>One</h1><a id="one" class="anchor" href="#one">#</a></div><p>first</p><div class="markdown-heading"><h2>Two</h2><a id="two" class="anchor" href="#two">#</a></div><p>second</p><div class="markdown-heading"><h1>Three</h1><a id="three" class="anchor" href="#three">#</a></div><p>third</p></article></div></body></html>`;
 const navigationHtml = `<!doctype html><html><body><input aria-label="Search notes"><dialog>Dialog</dialog><div role="dialog" aria-modal="true" hidden>Inactive dialog</div><article class="markdown-body entry-content" itemprop="text"><div class="markdown-heading"><h1>One</h1><a id="one" class="anchor" href="#one">#</a></div><p>first</p><div class="markdown-heading"><h2>Two</h2><a id="two" class="anchor" href="#two">#</a></div><p>second</p><div class="markdown-heading"><h3>Inner</h3><a id="inner" class="anchor" href="#inner">#</a></div><p>inner text</p><div class="markdown-heading"><h1>Three</h1><a id="three" class="anchor" href="#three">#</a></div><p>third</p></article></body></html>`;
 const mermaidHtml = `<!doctype html><html><body><article class="markdown-body entry-content" itemprop="text"><div class="markdown-heading"><h1>Diagram</h1></div><div id="mermaid-host"></div><div class="markdown-heading"><h1>Following section</h1></div><p>following text</p></article></body></html>`;
 
@@ -68,12 +68,12 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
     });
     try {
       const page = await context.newPage();
-      await page.setViewportSize({ width: 768, height: 720 });
+      await page.setViewportSize({ width: 1280, height: 720 });
       await page.route(`https://${host}/**`, route => route.fulfill({ status: 200, contentType: 'text/html', body: html }));
       await page.goto(`https://${host}/owner/repo`);
       await expect(page.locator('.gfm-fold-button')).toHaveCount(3);
       await expect(page.locator('.markdown-body > .gfm-fold-toolbar')).toHaveCount(1);
-      await page.addStyleTag({ content: 'body { padding-top: 160px; min-height: 3000px; } .markdown-body { min-height: 1600px; } .markdown-body > .markdown-heading { margin-top: 24px; } .markdown-body > :first-child { margin-top: 0 !important; }' });
+      await page.addStyleTag({ content: 'body { padding-top: 160px; min-height: 3000px; } .file-frame { width: 1100px; padding: 32px; border: 1px solid transparent; box-sizing: border-box; } .markdown-body { width: 635px; min-height: 1600px; margin-left: 40px; } .markdown-body > .markdown-heading { margin-top: 24px; } .markdown-body > :first-child { margin-top: 0 !important; }' });
       const contentGap = await page.evaluate(() => {
         const toolbar = document.querySelector('.gfm-fold-toolbar')!.getBoundingClientRect();
         const root = document.querySelector('.markdown-body')!.getBoundingClientRect();
@@ -85,12 +85,14 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
       await page.evaluate(() => window.scrollTo(0, 600));
       const toolbarTop = await page.locator('.gfm-fold-toolbar').evaluate(element => element.getBoundingClientRect().top);
       expect(toolbarTop).toBeCloseTo(96, 0);
-      const rightOffset = await page.locator('.gfm-fold-toolbar').evaluate(element => {
+      const rightOffset = async () => page.locator('.gfm-fold-toolbar').evaluate(element => {
         const toolbar = element.getBoundingClientRect();
-        const parent = element.parentElement!.getBoundingClientRect();
-        return Math.abs(toolbar.right - parent.right);
+        const parent = element.parentElement!.parentElement!;
+        const style = getComputedStyle(parent);
+        const targetRight = parent.getBoundingClientRect().right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth);
+        return Math.abs(toolbar.right - targetRight);
       });
-      expect(rightOffset).toBeLessThan(2);
+      await expect.poll(rightOffset).toBeLessThan(2);
       await expect(page.locator('.gfm-fold-nav-button')).toBeInViewport();
       await expect(page.locator('.gfm-fold-toolbar select')).toBeInViewport();
       await page.evaluate(() => window.scrollTo(0, 1900));
@@ -146,13 +148,13 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
 
       const navigationButton = page.locator('.gfm-fold-nav-button');
       await navigationButton.focus();
-      await expect(navigationButton).toHaveText('Navigate');
+      await expect(navigationButton).toHaveText('Nav ^⌥f');
       await page.keyboard.press('Alt+Shift+f');
       await expect(navigationButton).toHaveAttribute('aria-pressed', 'false');
       await page.keyboard.press('Alt+Control+f');
       await expect(guide).toBeHidden();
       await expect(navigationButton).toHaveAttribute('aria-pressed', 'true');
-      await expect(navigationButton).toHaveText('Exit');
+      await expect(navigationButton).toHaveText('Exit ⎋');
       await expect(current).toHaveAttribute('aria-label', 'Collapse section: One');
       await page.keyboard.press('?');
       await expect(guide).toBeVisible();
@@ -219,7 +221,7 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
       await expect(current).toHaveAttribute('aria-label', 'Collapse section: Three');
       await page.keyboard.press('Escape');
       await expect(navigationButton).toHaveAttribute('aria-pressed', 'false');
-      await expect(navigationButton).toHaveText('Navigate');
+      await expect(navigationButton).toHaveText('Nav ^⌥f');
       await expect(navigationButton).toBeFocused();
 
       await navigationButton.click();
@@ -299,11 +301,11 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
       await expect(current).toBeFocused();
       await navigationButton.click();
       await expect(navigationButton).toHaveAttribute('aria-pressed', 'false');
-      await expect(navigationButton).toHaveText('Navigate');
+      await expect(navigationButton).toHaveText('Nav ^⌥f');
       await expect(current).toHaveCount(0);
       await navigationButton.click();
       await expect(navigationButton).toHaveAttribute('aria-pressed', 'true');
-      await expect(navigationButton).toHaveText('Exit');
+      await expect(navigationButton).toHaveText('Exit ⎋');
 
       await page.keyboard.press('j');
       await page.keyboard.press('j');

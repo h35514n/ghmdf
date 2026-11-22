@@ -115,7 +115,7 @@ Provide keyboard folding controls, inspired by Org-mode.
 Required behavior:
 
 - `Enter` or `Space` on a focused disclosure button toggles its section. In fold-navigation mode, plain `Tab` also toggles the selected section.
-- `Alt+Ctrl+F` enters a dedicated fold-navigation mode at a visible heading near the reading position. The toolbar's **Navigate** button enters the mode and changes to **Exit** while active.
+- `Alt+Ctrl+F` enters a dedicated fold-navigation mode at a visible heading near the reading position. The toolbar's **Nav ^⌥f** button enters the mode and changes to **Exit ⎋** while active.
 - In the mode, `k`/`j` move among visible headings; `h`/`l` collapse or expand the current section, or move to its parent or first child. Plain arrow keys retain their browser behavior. `Home` and `End` move to the first and last visible headings. Navigation stops at the document boundaries.
 - In the mode, `Shift+Left` collapses all sections and `Shift+Right` expands all sections. If a command hides the focused heading, focus moves to its visible ancestor.
 - In the mode, Evil-style sequences `z o`, `z c`, and `z a` open, close, or toggle the current section without changing descendant states. `z r` opens all sections, `z m` closes all sections, and `z O` opens the current section and all its descendants without changing sections outside that subtree. A pending `z` prefix is cleared when the mode ends or another key is pressed.
@@ -125,7 +125,7 @@ Required behavior:
 - `?` opens a modal shortcut guide while the mode is active. Its close button or `Escape` closes the guide and returns focus to the selected heading while leaving the mode active.
 - Outside the guide, `Escape` leaves the mode and restores prior focus when possible. `Shift+Tab` leaves the mode and moves focus backward normally.
 - The entry shortcut is inactive in editable fields and open dialogs; navigation mode ends on client-side navigation or document rerender.
-- Place **Navigate** to the left of the **Folding** menu, at the right edge of the top of the Markdown container. The controls stay visible while scrolling within the Markdown container, with clearance below GitHub's header, and leave view at the container's end. Entering the mode does not display the guide or an inline key-sequence hint.
+- Place **Nav ^⌥f** to the left of the **Folding** menu, aligned to the padded right edge of the surrounding Markdown panel even when the Markdown body is narrower. The controls stay visible while scrolling within the Markdown container, with clearance below GitHub's header, and leave view at the container's end. Entering the mode does not display the guide or an inline key-sequence hint.
 
 Intercept plain `Tab` only while fold-navigation mode is active and a disclosure button is selected. Keep native `Tab` behavior elsewhere, including inside the shortcut guide.
 

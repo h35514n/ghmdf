@@ -60,7 +60,18 @@ class Controller {
   private pendingFoldPrefix = false;
   private returnFocus: HTMLElement | null = null;
   private observer?: MutationObserver;
+  private layoutObserver?: ResizeObserver;
   private disposed = false;
+
+  private readonly alignToolbar = (): void => {
+    const parent = this.root.parentElement;
+    if (!this.toolbar || !parent) return;
+    const parentStyle = getComputedStyle(parent);
+    const parentRight = parent.getBoundingClientRect().right -
+      (parseFloat(parentStyle.paddingRight) || 0) - (parseFloat(parentStyle.borderRightWidth) || 0);
+    const overhang = Math.max(0, parentRight - this.root.getBoundingClientRect().right);
+    this.toolbar.style.marginRight = `${-overhang}px`;
+  };
 
   constructor(readonly root: HTMLElement, readonly key: string) {}
 
@@ -93,6 +104,11 @@ class Controller {
     }
     this.toolbar = this.makeToolbar(doc);
     this.root.prepend(this.toolbar);
+    this.alignToolbar();
+    this.layoutObserver = new ResizeObserver(this.alignToolbar);
+    this.layoutObserver.observe(this.root);
+    this.layoutObserver.observe(this.root.parentElement!);
+    window.addEventListener('resize', this.alignToolbar);
     applyVisibility(doc);
     this.observe();
   }
@@ -103,7 +119,7 @@ class Controller {
     const navigationButton = document.createElement('button');
     navigationButton.type = 'button';
     navigationButton.className = 'gfm-fold-nav-button';
-    navigationButton.textContent = 'Navigate';
+    navigationButton.textContent = 'Nav ^⌥f';
     navigationButton.title = 'Navigate headings (Alt+Ctrl+F)';
     navigationButton.setAttribute('aria-pressed', 'false');
     navigationButton.addEventListener('click', () => {
@@ -186,7 +202,7 @@ class Controller {
 
   private setNavigationButton(active: boolean): void {
     if (!this.navigationButton) return;
-    this.navigationButton.textContent = active ? 'Exit' : 'Navigate';
+    this.navigationButton.textContent = active ? 'Exit ⎋' : 'Nav ^⌥f';
     this.navigationButton.title = active ? 'Exit heading navigation' : 'Navigate headings (Alt+Ctrl+F)';
     this.navigationButton.setAttribute('aria-pressed', String(active));
   }
@@ -420,6 +436,8 @@ class Controller {
     this.exitNavigation(false);
     this.disposed = true;
     this.observer?.disconnect();
+    this.layoutObserver?.disconnect();
+    window.removeEventListener('resize', this.alignToolbar);
     this.toolbar?.remove();
     if (this.doc) cleanupDocument(this.doc);
   }
