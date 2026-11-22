@@ -133,6 +133,7 @@ class Controller {
       ['h / l', 'Collapse / expand or move to parent / child'],
       ['Shift+← / →', 'Collapse / expand all'],
       ['Enter / Space', 'Toggle section'],
+      ['Tab', 'Toggle section'],
       ['z o', 'Open section'],
       ['z c', 'Close section'],
       ['z r', 'Open all sections'],
@@ -140,7 +141,10 @@ class Controller {
       ['z a', 'Toggle section'],
       ['z O', 'Open section and descendants'],
       ['z z', 'Center selected heading'],
-      ['Esc / Tab', 'Leave navigation'],
+      ['z t', 'Place selected heading at top'],
+      ['z b', 'Place selected heading at bottom'],
+      ['Esc', 'Leave navigation'],
+      ['Shift+Tab', 'Leave and move focus back'],
     ];
     for (const [keys, description] of guide) {
       const row = document.createElement('div');
@@ -235,7 +239,7 @@ class Controller {
   private setFoldPrefix(pending: boolean): void {
     this.pendingFoldPrefix = pending;
     if (this.sequenceStatus) {
-      this.sequenceStatus.textContent = pending ? 'z … press o, c, r, m, a, z, or Shift+O' : '';
+      this.sequenceStatus.textContent = pending ? 'z … press o, c, r, m, a, z, t, b, or Shift+O' : '';
       this.sequenceStatus.hidden = !pending;
     }
   }
@@ -316,7 +320,19 @@ class Controller {
       return;
     }
     if (event.key === 'Tab') {
-      this.exitNavigation(false);
+      if (event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) {
+        this.exitNavigation(false);
+        return;
+      }
+      const selected = this.currentSection;
+      if (!selected || document.activeElement !== selected.button) {
+        this.exitNavigation(false);
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      this.setFoldPrefix(false);
+      if (!event.repeat) selected.button.click();
       return;
     }
     const current = this.currentSection;
@@ -331,10 +347,12 @@ class Controller {
     if (this.pendingFoldPrefix) {
       if (['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) return;
       this.setFoldPrefix(false);
-      if (!event.altKey && !event.ctrlKey && !event.metaKey && !event.repeat && ['o', 'c', 'r', 'm', 'a', 'O', 'z'].includes(event.key)) {
+      if (!event.altKey && !event.ctrlKey && !event.metaKey && !event.repeat && ['o', 'c', 'r', 'm', 'a', 'O', 'z', 't', 'b'].includes(event.key)) {
         event.preventDefault();
         event.stopPropagation();
         if (event.key === 'z') current.heading.scrollIntoView({ block: 'center', inline: 'nearest' });
+        else if (event.key === 't') current.heading.scrollIntoView({ block: 'start', inline: 'nearest' });
+        else if (event.key === 'b') current.heading.scrollIntoView({ block: 'end', inline: 'nearest' });
         else this.runFoldCommand(event.key, current);
         return;
       }

@@ -113,18 +113,20 @@ Provide keyboard folding controls, inspired by Org-mode.
 
 Required behavior:
 
-- `Enter` or `Space` on a focused disclosure button toggles its section.
+- `Enter` or `Space` on a focused disclosure button toggles its section. In fold-navigation mode, plain `Tab` also toggles the selected section.
 - `Alt+Ctrl+F` enters a dedicated fold-navigation mode at a visible heading near the reading position. The toolbar's **Navigate** button enters the mode and changes to **Exit** while active.
 - In the mode, `Up`/`Down` or `k`/`j` move among visible headings; `Left`/`Right` or `h`/`l` collapse or expand the current section, or move to its parent or first child. `Home` and `End` move to the first and last visible headings. Navigation stops at the document boundaries.
 - In the mode, `Shift+Left` collapses all sections and `Shift+Right` expands all sections. If a command hides the focused heading, focus moves to its visible ancestor.
 - In the mode, Evil-style sequences `z o`, `z c`, and `z a` open, close, or toggle the current section without changing descendant states. `z r` opens all sections, `z m` closes all sections, and `z O` opens the current section and all its descendants without changing sections outside that subtree. A pending `z` prefix is cleared when the mode ends or another key is pressed.
 - `z z` centers the selected heading vertically in the viewport without changing selection or folding state.
+- `z t` places the selected heading at the top of the viewport without changing selection or folding state.
+- `z b` places the selected heading at the bottom of the viewport without changing selection or folding state.
 - `?` opens a modal shortcut guide while the mode is active. Its close button or `Escape` closes the guide and returns focus to the selected heading while leaving the mode active.
-- Outside the guide, `Escape` leaves the mode and restores prior focus when possible. `Tab` leaves the mode and follows normal focus order.
+- Outside the guide, `Escape` leaves the mode and restores prior focus when possible. `Shift+Tab` leaves the mode and moves focus backward normally.
 - The entry shortcut is inactive in editable fields and open dialogs; navigation mode ends on client-side navigation or document rerender.
 - Place **Navigate** to the left of the **Folding** menu, centered at the top of the Markdown container. The controls scroll with the Markdown document and do not stick to the viewport. Entering the mode does not display the guide.
 
-Do not globally intercept `Tab`, because that would interfere with browser accessibility and GitHub's existing keyboard behavior.
+Intercept plain `Tab` only while fold-navigation mode is active and a disclosure button is selected. Keep native `Tab` behavior elsewhere, including inside the shortcut guide.
 
 Avoid keyboard shortcuts that conflict with GitHub or Chrome. Make nonstandard shortcuts configurable in a future release.
 

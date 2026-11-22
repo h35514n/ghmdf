@@ -22,10 +22,12 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
       await page.addStyleTag({ content: 'body { min-height: 1800px; } .markdown-body > .markdown-heading { margin-top: 24px; } .markdown-body > :first-child { margin-top: 0 !important; }' });
       const contentGap = await page.evaluate(() => {
         const toolbar = document.querySelector('.gfm-fold-toolbar')!.getBoundingClientRect();
+        const root = document.querySelector('.markdown-body')!.getBoundingClientRect();
         const heading = document.querySelector('.markdown-heading')!.getBoundingClientRect();
-        return heading.top - toolbar.bottom;
+        return { controlOffset: toolbar.top - root.top, headingGap: heading.top - toolbar.bottom };
       });
-      expect(contentGap).toBeLessThan(8);
+      expect(contentGap.controlOffset).toBeCloseTo(-15, 0);
+      expect(contentGap.headingGap).toBeLessThan(8);
       await page.evaluate(() => window.scrollTo(0, 600));
       const toolbarTop = await page.locator('.gfm-fold-toolbar').evaluate(element => element.getBoundingClientRect().top);
       expect(toolbarTop).toBeLessThan(0);
@@ -158,10 +160,21 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
 
       await navigationButton.click();
       await expect(guide).toBeHidden();
+      await expect(current).toHaveAttribute('aria-label', 'Collapse section: One');
       await page.keyboard.press('Tab');
+      await expect(navigationButton).toHaveAttribute('aria-pressed', 'true');
+      await expect(current).toHaveAttribute('aria-label', 'Expand section: One');
+      await expect(current).toBeFocused();
+      await expect(page.getByRole('heading', { name: 'Two' })).toBeHidden();
+      await page.keyboard.press('Tab');
+      await expect(current).toHaveAttribute('aria-label', 'Collapse section: One');
+      await expect(page.getByRole('heading', { name: 'Two' })).toBeVisible();
+      await page.keyboard.press('Shift+Tab');
       await expect(navigationButton).toHaveAttribute('aria-pressed', 'false');
       await expect(current).toHaveCount(0);
-      await expect(page.locator('#one')).toBeFocused();
+      await expect(page.locator('.gfm-fold-toolbar select')).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(page.locator('.gfm-fold-button').first()).toBeFocused();
 
       await navigationButton.click();
       await page.keyboard.press('Shift+ArrowLeft');
@@ -215,7 +228,7 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
       expect(Math.abs(positions.buttonTop - positions.selectTop)).toBeLessThan(2);
       await page.keyboard.press('?');
       await expect(guide).toBeVisible();
-      await expect(guide.locator('.gfm-fold-nav-guide-row')).toHaveCount(14);
+      await expect(guide.locator('.gfm-fold-nav-guide-row')).toHaveCount(18);
       await guide.getByRole('button', { name: 'Close' }).click();
       await expect(guide).toBeHidden();
       await expect(navigationButton).toHaveAttribute('aria-pressed', 'true');
@@ -272,6 +285,19 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
         return Math.abs(rect.top + rect.height / 2 - window.innerHeight / 2);
       });
       expect(centerOffset).toBeLessThan(2);
+      await expect(current).toHaveAttribute('aria-label', selected!);
+      expect(await page.locator('.gfm-fold-button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-expanded')))).toEqual(foldStates);
+      await fold('t');
+      const topOffset = await current.evaluate(button => button.closest('h1,h2,h3,h4,h5,h6')!.getBoundingClientRect().top);
+      expect(Math.abs(topOffset)).toBeLessThan(2);
+      await expect(current).toHaveAttribute('aria-label', selected!);
+      expect(await page.locator('.gfm-fold-button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-expanded')))).toEqual(foldStates);
+      await fold('b');
+      const bottomOffset = await current.evaluate(button => {
+        const heading = button.closest('h1,h2,h3,h4,h5,h6')!;
+        return heading.getBoundingClientRect().bottom - window.innerHeight;
+      });
+      expect(Math.abs(bottomOffset)).toBeLessThan(2);
       await expect(current).toHaveAttribute('aria-label', selected!);
       expect(await page.locator('.gfm-fold-button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-expanded')))).toEqual(foldStates);
 
