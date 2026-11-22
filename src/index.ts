@@ -6,7 +6,7 @@ let navigationController: Controller | null = null;
 let scanQueued = false;
 
 function isEntryShortcut(event: KeyboardEvent): boolean {
-  return event.code === 'KeyF' && event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey;
+  return event.code === 'KeyF' && event.altKey && event.ctrlKey && !event.shiftKey && !event.metaKey;
 }
 
 function blocksEntry(target: EventTarget | null): boolean {
@@ -55,7 +55,7 @@ class Controller {
   private doc?: FoldDocument;
   private toolbar?: HTMLElement;
   private navigationButton?: HTMLButtonElement;
-  private navigationHint?: HTMLElement;
+  private guideDialog?: HTMLDialogElement;
   private sequenceStatus?: HTMLElement;
   private currentSection?: Section;
   private pendingFoldPrefix = false;
@@ -93,7 +93,7 @@ class Controller {
       section.button = button;
     }
     this.toolbar = this.makeToolbar(doc);
-    this.root.before(this.toolbar);
+    this.root.prepend(this.toolbar);
     applyVisibility(doc);
     this.observe();
   }
@@ -104,16 +104,28 @@ class Controller {
     const navigationButton = document.createElement('button');
     navigationButton.type = 'button';
     navigationButton.className = 'gfm-fold-nav-button';
-    navigationButton.textContent = 'Navigate headings';
-    navigationButton.title = 'Navigate headings (Alt+Shift+F)';
+    navigationButton.textContent = 'Navigate';
+    navigationButton.title = 'Navigate headings (Alt+Ctrl+F)';
+    navigationButton.setAttribute('aria-pressed', 'false');
     navigationButton.addEventListener('click', () => {
       if (navigationController === this) this.exitNavigation(true);
       else this.enterNavigation();
     });
     this.navigationButton = navigationButton;
-    const hint = document.createElement('div');
-    hint.className = 'gfm-fold-nav-hint';
-    hint.hidden = true;
+    const dialog = document.createElement('dialog');
+    dialog.className = 'gfm-fold-guide';
+    dialog.setAttribute('aria-label', 'Fold navigation shortcuts');
+    const header = document.createElement('div');
+    header.className = 'gfm-fold-guide-header';
+    const title = document.createElement('strong');
+    title.textContent = 'Fold navigation shortcuts';
+    const closeButton = document.createElement('button');
+    closeButton.type = 'button';
+    closeButton.textContent = 'Close';
+    closeButton.addEventListener('click', () => this.closeGuide());
+    header.append(title, closeButton);
+    const rows = document.createElement('div');
+    rows.className = 'gfm-fold-guide-rows';
     const guide: [string, string][] = [
       ['↑ / ↓', 'Previous / next heading'],
       ['← / →', 'Collapse / expand or move to parent / child'],
@@ -138,18 +150,22 @@ class Controller {
       const label = document.createElement('span');
       label.textContent = description;
       row.append(key, label);
-      hint.append(row);
+      rows.append(row);
     }
+    dialog.append(header, rows);
+    dialog.addEventListener('cancel', event => {
+      event.preventDefault();
+      this.closeGuide();
+    });
+    this.guideDialog = dialog;
     const sequenceStatus = document.createElement('div');
     sequenceStatus.className = 'gfm-fold-nav-sequence';
     sequenceStatus.setAttribute('role', 'status');
     sequenceStatus.hidden = true;
-    hint.append(sequenceStatus);
     this.sequenceStatus = sequenceStatus;
-    this.navigationHint = hint;
     const select = document.createElement('select');
     select.setAttribute('aria-label', 'Markdown folding commands');
-    const options: [string, string][] = [['', 'Folding commands'], ['collapse-all', 'Collapse all'], ['expand-all', 'Expand all']];
+    const options: [string, string][] = [['', 'Folding'], ['collapse-all', 'Collapse all'], ['expand-all', 'Expand all']];
     for (let level = 1; level <= 6; level++) options.push([`collapse-${level}`, `Collapse at level ${level}`]);
     for (let level = 1; level <= 6; level++) options.push([`expand-${level}`, `Expand through level ${level}`]);
     for (const [value, label] of options) select.add(new Option(label, value));
@@ -162,8 +178,21 @@ class Controller {
       select.value = '';
       this.save();
     });
-    toolbar.append(navigationButton, select, hint);
+    toolbar.append(sequenceStatus, navigationButton, select, dialog);
     return toolbar;
+  }
+
+  private closeGuide(): void {
+    if (!this.guideDialog?.open) return;
+    this.guideDialog.close();
+    if (navigationController === this) this.currentSection?.button?.focus();
+  }
+
+  private setNavigationButton(active: boolean): void {
+    if (!this.navigationButton) return;
+    this.navigationButton.textContent = active ? 'Exit' : 'Navigate';
+    this.navigationButton.title = active ? 'Exit heading navigation' : 'Navigate headings (Alt+Ctrl+F)';
+    this.navigationButton.setAttribute('aria-pressed', String(active));
   }
 
   get ready(): boolean {
@@ -241,7 +270,7 @@ class Controller {
     if (!starting) return;
     if (navigationController !== this) this.returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     navigationController = this;
-    if (this.navigationHint) this.navigationHint.hidden = false;
+    this.setNavigationButton(true);
     this.focusSection(starting);
   }
 
@@ -249,7 +278,8 @@ class Controller {
     if (navigationController !== this) return;
     navigationController = null;
     this.setFoldPrefix(false);
-    if (this.navigationHint) this.navigationHint.hidden = true;
+    this.setNavigationButton(false);
+    this.closeGuide();
     this.currentSection?.button?.classList.remove('gfm-fold-nav-current');
     this.currentSection = undefined;
     const prior = this.returnFocus;
@@ -259,6 +289,7 @@ class Controller {
 
   handleFocus(target: EventTarget | null): void {
     if (navigationController !== this) return;
+    if (target instanceof Node && this.guideDialog?.contains(target)) return;
     if (target === this.navigationButton) return;
     const section = this.visibleSections().find(item => item.button === target);
     if (section) {
@@ -270,6 +301,14 @@ class Controller {
 
   handleNavigationKey(event: KeyboardEvent): void {
     if (navigationController !== this) return;
+    if (this.guideDialog?.open) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        this.closeGuide();
+      }
+      return;
+    }
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
@@ -282,6 +321,13 @@ class Controller {
     }
     const current = this.currentSection;
     if (!current || document.activeElement !== current.button || !this.doc) return;
+    if (event.key === '?' && !event.altKey && !event.ctrlKey && !event.metaKey && !event.repeat) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.setFoldPrefix(false);
+      this.guideDialog?.showModal();
+      return;
+    }
     if (this.pendingFoldPrefix) {
       if (['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) return;
       this.setFoldPrefix(false);
@@ -346,9 +392,11 @@ class Controller {
   private observe(): void {
     this.observer = new MutationObserver(records => {
       const changed = records.some(record => {
-        if (record.type === 'characterData') return !record.target.parentElement?.closest('.gfm-fold-button');
+        if (record.type === 'childList' && this.toolbar && [...record.removedNodes].includes(this.toolbar)) return true;
+        if (record.target instanceof Element && record.target.closest('.gfm-fold-toolbar')) return false;
+        if (record.type === 'characterData') return !record.target.parentElement?.closest('.gfm-fold-button,.gfm-fold-toolbar');
         return [...record.addedNodes, ...record.removedNodes].some(node =>
-          !(node instanceof HTMLElement && (node.matches('.gfm-fold-button,.gfm-fold-text') || node.closest('.gfm-fold-button')))
+          !(node instanceof HTMLElement && (node.matches('.gfm-fold-button,.gfm-fold-text,.gfm-fold-toolbar') || node.closest('.gfm-fold-button,.gfm-fold-toolbar')))
         );
       });
       if (changed) queueMicrotask(() => {

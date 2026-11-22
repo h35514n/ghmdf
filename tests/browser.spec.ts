@@ -14,9 +14,29 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
     });
     try {
       const page = await context.newPage();
+      await page.setViewportSize({ width: 768, height: 720 });
       await page.route(`https://${host}/**`, route => route.fulfill({ status: 200, contentType: 'text/html', body: html }));
       await page.goto(`https://${host}/owner/repo`);
       await expect(page.locator('.gfm-fold-button')).toHaveCount(3);
+      await expect(page.locator('.markdown-body > .gfm-fold-toolbar')).toHaveCount(1);
+      await page.addStyleTag({ content: 'body { min-height: 1800px; } .markdown-body > .markdown-heading { margin-top: 24px; } .markdown-body > :first-child { margin-top: 0 !important; }' });
+      const contentGap = await page.evaluate(() => {
+        const toolbar = document.querySelector('.gfm-fold-toolbar')!.getBoundingClientRect();
+        const heading = document.querySelector('.markdown-heading')!.getBoundingClientRect();
+        return heading.top - toolbar.bottom;
+      });
+      expect(contentGap).toBeLessThan(8);
+      await page.evaluate(() => window.scrollTo(0, 600));
+      const toolbarTop = await page.locator('.gfm-fold-toolbar').evaluate(element => element.getBoundingClientRect().top);
+      expect(toolbarTop).toBeLessThan(0);
+      const centerOffset = await page.locator('.gfm-fold-toolbar').evaluate(element => {
+        const toolbar = element.getBoundingClientRect();
+        const parent = element.parentElement!.getBoundingClientRect();
+        return Math.abs((toolbar.left + toolbar.right - parent.left - parent.right) / 2);
+      });
+      expect(centerOffset).toBeLessThan(2);
+      await expect(page.locator('.gfm-fold-nav-button')).not.toBeInViewport();
+      await expect(page.locator('.gfm-fold-toolbar select')).not.toBeInViewport();
       await page.locator('.gfm-fold-button').first().focus();
       await page.keyboard.press('Enter');
       await expect(page.locator('h2')).toBeHidden();
@@ -52,24 +72,35 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
       await page.route(`https://${host}/**`, route => route.fulfill({ status: 200, contentType: 'text/html', body: navigationHtml }));
       await page.goto(`https://${host}/owner/repo`);
       const current = page.locator('.gfm-fold-nav-current');
-      const hint = page.locator('.gfm-fold-nav-hint');
+      const guide = page.getByRole('dialog', { name: 'Fold navigation shortcuts' });
       await expect(page.locator('.gfm-fold-button')).toHaveCount(4);
 
       const input = page.getByRole('textbox', { name: 'Search notes' });
       await input.focus();
-      await page.keyboard.press('Alt+Shift+f');
-      await expect(hint).toBeHidden();
+      await page.keyboard.press('Alt+Control+f');
+      await expect(guide).toBeHidden();
       await expect(input).toBeFocused();
       await page.evaluate(() => document.querySelector('dialog')!.showModal());
-      await page.keyboard.press('Alt+Shift+f');
-      await expect(hint).toBeHidden();
+      await page.keyboard.press('Alt+Control+f');
+      await expect(guide).toBeHidden();
       await page.evaluate(() => document.querySelector('dialog')!.close());
 
-      const navigationButton = page.getByRole('button', { name: 'Navigate headings' });
+      const navigationButton = page.locator('.gfm-fold-nav-button');
       await navigationButton.focus();
+      await expect(navigationButton).toHaveText('Navigate');
       await page.keyboard.press('Alt+Shift+f');
-      await expect(hint).toBeVisible();
+      await expect(navigationButton).toHaveAttribute('aria-pressed', 'false');
+      await page.keyboard.press('Alt+Control+f');
+      await expect(guide).toBeHidden();
+      await expect(navigationButton).toHaveAttribute('aria-pressed', 'true');
+      await expect(navigationButton).toHaveText('Exit');
       await expect(current).toHaveAttribute('aria-label', 'Collapse section: One');
+      await page.keyboard.press('?');
+      await expect(guide).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(guide).toBeHidden();
+      await expect(navigationButton).toHaveAttribute('aria-pressed', 'true');
+      await expect(current).toBeFocused();
       await page.keyboard.press('j');
       await expect(current).toHaveAttribute('aria-label', 'Collapse section: Two');
       await page.keyboard.press('k');
@@ -121,13 +152,14 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
       await page.keyboard.press('Space');
       await expect(current).toHaveAttribute('aria-label', 'Collapse section: Three');
       await page.keyboard.press('Escape');
-      await expect(hint).toBeHidden();
+      await expect(navigationButton).toHaveAttribute('aria-pressed', 'false');
+      await expect(navigationButton).toHaveText('Navigate');
       await expect(navigationButton).toBeFocused();
 
       await navigationButton.click();
-      await expect(hint).toBeVisible();
+      await expect(guide).toBeHidden();
       await page.keyboard.press('Tab');
-      await expect(hint).toBeHidden();
+      await expect(navigationButton).toHaveAttribute('aria-pressed', 'false');
       await expect(current).toHaveCount(0);
       await expect(page.locator('#one')).toBeFocused();
 
@@ -149,7 +181,7 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
     }
   });
 
-  test(`uses Evil fold keys and a vertical guide on ${host}`, async ({}, testInfo) => {
+  test(`uses Evil fold keys and a modal guide on ${host}`, async ({}, testInfo) => {
     const context = await chromium.launchPersistentContext(testInfo.outputPath('profile'), {
       headless: true,
       channel: 'chromium',
@@ -159,9 +191,9 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
       const page = await context.newPage();
       await page.route(`https://${host}/**`, route => route.fulfill({ status: 200, contentType: 'text/html', body: navigationHtml }));
       await page.goto(`https://${host}/owner/repo`);
-      const navigationButton = page.getByRole('button', { name: 'Navigate headings' });
+      const navigationButton = page.locator('.gfm-fold-nav-button');
       const menu = page.locator('.gfm-fold-toolbar select');
-      const guide = page.locator('.gfm-fold-nav-hint');
+      const guide = page.getByRole('dialog', { name: 'Fold navigation shortcuts' });
       const current = page.locator('.gfm-fold-nav-current');
       const innerText = page.getByText('inner text');
       const thirdText = page.getByText('third');
@@ -170,18 +202,31 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
         await page.keyboard.press(key === 'O' ? 'Shift+O' : key);
       };
       await expect(navigationButton).toBeVisible();
+      await expect(menu.locator('option').first()).toHaveText('Folding');
       await navigationButton.click();
-      await expect(guide).toBeVisible();
-      await expect(page.locator('.gfm-fold-nav-guide-row')).toHaveCount(14);
-      await expect(page.locator('.gfm-fold-toolbar')).toHaveCSS('flex-direction', 'column');
+      await expect(guide).toBeHidden();
+      await expect(navigationButton).toHaveAttribute('aria-pressed', 'true');
       const positions = await page.evaluate(() => {
         const button = document.querySelector('.gfm-fold-nav-button')!.getBoundingClientRect();
         const select = document.querySelector('.gfm-fold-toolbar select')!.getBoundingClientRect();
-        const guide = document.querySelector('.gfm-fold-nav-hint')!.getBoundingClientRect();
-        return [button.top, select.top, guide.top];
+        return { buttonLeft: button.left, buttonTop: button.top, selectLeft: select.left, selectTop: select.top };
       });
-      expect(positions[0]).toBeLessThan(positions[1]);
-      expect(positions[1]).toBeLessThan(positions[2]);
+      expect(positions.buttonLeft).toBeLessThan(positions.selectLeft);
+      expect(Math.abs(positions.buttonTop - positions.selectTop)).toBeLessThan(2);
+      await page.keyboard.press('?');
+      await expect(guide).toBeVisible();
+      await expect(guide.locator('.gfm-fold-nav-guide-row')).toHaveCount(14);
+      await guide.getByRole('button', { name: 'Close' }).click();
+      await expect(guide).toBeHidden();
+      await expect(navigationButton).toHaveAttribute('aria-pressed', 'true');
+      await expect(current).toBeFocused();
+      await navigationButton.click();
+      await expect(navigationButton).toHaveAttribute('aria-pressed', 'false');
+      await expect(navigationButton).toHaveText('Navigate');
+      await expect(current).toHaveCount(0);
+      await navigationButton.click();
+      await expect(navigationButton).toHaveAttribute('aria-pressed', 'true');
+      await expect(navigationButton).toHaveText('Exit');
 
       await page.keyboard.press('ArrowDown');
       await page.keyboard.press('ArrowDown');
