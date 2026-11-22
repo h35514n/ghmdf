@@ -70,6 +70,23 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
       await page.keyboard.press('Alt+Shift+f');
       await expect(hint).toBeVisible();
       await expect(current).toHaveAttribute('aria-label', 'Collapse section: One');
+      await page.keyboard.press('j');
+      await expect(current).toHaveAttribute('aria-label', 'Collapse section: Two');
+      await page.keyboard.press('k');
+      await expect(current).toHaveAttribute('aria-label', 'Collapse section: One');
+      await page.keyboard.press('l');
+      await expect(current).toHaveAttribute('aria-label', 'Collapse section: Two');
+      await page.keyboard.press('h');
+      await expect(current).toHaveAttribute('aria-label', 'Expand section: Two');
+      await expect(page.getByRole('heading', { name: 'Inner' })).toBeHidden();
+      await page.keyboard.press('h');
+      await expect(current).toHaveAttribute('aria-label', 'Collapse section: One');
+      await page.keyboard.press('j');
+      await expect(current).toHaveAttribute('aria-label', 'Expand section: Two');
+      await page.keyboard.press('l');
+      await expect(current).toHaveAttribute('aria-label', 'Collapse section: Two');
+      await page.keyboard.press('k');
+      await expect(current).toHaveAttribute('aria-label', 'Collapse section: One');
       await page.keyboard.press('ArrowDown');
       await expect(current).toHaveAttribute('aria-label', 'Collapse section: Two');
       await page.keyboard.press('ArrowRight');
@@ -155,7 +172,7 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
       await expect(navigationButton).toBeVisible();
       await navigationButton.click();
       await expect(guide).toBeVisible();
-      await expect(page.locator('.gfm-fold-nav-guide-row')).toHaveCount(11);
+      await expect(page.locator('.gfm-fold-nav-guide-row')).toHaveCount(14);
       await expect(page.locator('.gfm-fold-toolbar')).toHaveCSS('flex-direction', 'column');
       const positions = await page.evaluate(() => {
         const button = document.querySelector('.gfm-fold-nav-button')!.getBoundingClientRect();
@@ -198,6 +215,20 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
       await fold('O');
       await expect(innerText).toBeVisible();
       await expect(thirdText).toBeHidden();
+
+      await page.addStyleTag({ content: 'body { padding-top: 900px; padding-bottom: 1400px; }' });
+      await page.evaluate(() => window.scrollTo(0, 0));
+      const selected = await current.getAttribute('aria-label');
+      const foldStates = await page.locator('.gfm-fold-button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-expanded')));
+      await fold('z');
+      const centerOffset = await current.evaluate(button => {
+        const heading = button.closest('h1,h2,h3,h4,h5,h6')!;
+        const rect = heading.getBoundingClientRect();
+        return Math.abs(rect.top + rect.height / 2 - window.innerHeight / 2);
+      });
+      expect(centerOffset).toBeLessThan(2);
+      await expect(current).toHaveAttribute('aria-label', selected!);
+      expect(await page.locator('.gfm-fold-button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-expanded')))).toEqual(foldStates);
 
       await page.keyboard.press('z');
       await expect(page.locator('.gfm-fold-nav-sequence')).toBeVisible();

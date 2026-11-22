@@ -117,6 +117,8 @@ class Controller {
     const guide: [string, string][] = [
       ['↑ / ↓', 'Previous / next heading'],
       ['← / →', 'Collapse / expand or move to parent / child'],
+      ['j / k', 'Next / previous heading'],
+      ['h / l', 'Collapse / expand or move to parent / child'],
       ['Shift+← / →', 'Collapse / expand all'],
       ['Enter / Space', 'Toggle section'],
       ['z o', 'Open section'],
@@ -125,6 +127,7 @@ class Controller {
       ['z m', 'Close all sections'],
       ['z a', 'Toggle section'],
       ['z O', 'Open section and descendants'],
+      ['z z', 'Center selected heading'],
       ['Esc / Tab', 'Leave navigation'],
     ];
     for (const [keys, description] of guide) {
@@ -203,7 +206,7 @@ class Controller {
   private setFoldPrefix(pending: boolean): void {
     this.pendingFoldPrefix = pending;
     if (this.sequenceStatus) {
-      this.sequenceStatus.textContent = pending ? 'z … press o, c, r, m, a, or Shift+O' : '';
+      this.sequenceStatus.textContent = pending ? 'z … press o, c, r, m, a, z, or Shift+O' : '';
       this.sequenceStatus.hidden = !pending;
     }
   }
@@ -282,10 +285,11 @@ class Controller {
     if (this.pendingFoldPrefix) {
       if (['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) return;
       this.setFoldPrefix(false);
-      if (!event.altKey && !event.ctrlKey && !event.metaKey && !event.repeat && ['o', 'c', 'r', 'm', 'a', 'O'].includes(event.key)) {
+      if (!event.altKey && !event.ctrlKey && !event.metaKey && !event.repeat && ['o', 'c', 'r', 'm', 'a', 'O', 'z'].includes(event.key)) {
         event.preventDefault();
         event.stopPropagation();
-        this.runFoldCommand(event.key, current);
+        if (event.key === 'z') current.heading.scrollIntoView({ block: 'center', inline: 'nearest' });
+        else this.runFoldCommand(event.key, current);
         return;
       }
     }
@@ -297,6 +301,7 @@ class Controller {
     }
     const visible = this.visibleSections();
     const position = visible.indexOf(current);
+    const key = ({ h: 'ArrowLeft', j: 'ArrowDown', k: 'ArrowUp', l: 'ArrowRight' } as Record<string, string>)[event.key] ?? event.key;
     let next: Section | undefined;
     if (event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey && event.key === 'ArrowLeft') {
       setAll(this.doc, true);
@@ -308,17 +313,17 @@ class Controller {
       this.save();
       next = current;
     } else if (!event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
-      if (event.key === 'ArrowUp') next = visible[position - 1];
-      else if (event.key === 'ArrowDown') next = visible[position + 1];
-      else if (event.key === 'Home') next = visible[0];
-      else if (event.key === 'End') next = visible.at(-1);
-      else if (event.key === 'ArrowLeft') {
+      if (key === 'ArrowUp') next = visible[position - 1];
+      else if (key === 'ArrowDown') next = visible[position + 1];
+      else if (key === 'Home') next = visible[0];
+      else if (key === 'End') next = visible.at(-1);
+      else if (key === 'ArrowLeft') {
         if (!current.collapsed) {
           current.collapsed = true;
           applyVisibility(this.doc);
           this.save();
         } else next = current.parent ?? undefined;
-      } else if (event.key === 'ArrowRight') {
+      } else if (key === 'ArrowRight') {
         if (current.collapsed) {
           current.collapsed = false;
           applyVisibility(this.doc);

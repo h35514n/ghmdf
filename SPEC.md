@@ -115,9 +115,10 @@ Required behavior:
 
 - `Enter` or `Space` on a focused disclosure button toggles its section.
 - `Alt+Shift+F` or the document toolbar's **Navigate headings** button enters a dedicated fold-navigation mode at a visible heading near the reading position.
-- In the mode, `Up` and `Down` move among visible headings; `Left` collapses the current section or moves to its parent; `Right` expands it or moves to its first child. `Home` and `End` move to the first and last visible headings. Navigation stops at the document boundaries.
+- In the mode, `Up`/`Down` or `k`/`j` move among visible headings; `Left`/`Right` or `h`/`l` collapse or expand the current section, or move to its parent or first child. `Home` and `End` move to the first and last visible headings. Navigation stops at the document boundaries.
 - In the mode, `Shift+Left` collapses all sections and `Shift+Right` expands all sections. If a command hides the focused heading, focus moves to its visible ancestor.
 - In the mode, Evil-style sequences `z o`, `z c`, and `z a` open, close, or toggle the current section without changing descendant states. `z r` opens all sections, `z m` closes all sections, and `z O` opens the current section and all its descendants without changing sections outside that subtree. A pending `z` prefix is cleared when the mode ends or another key is pressed.
+- `z z` centers the selected heading vertically in the viewport without changing selection or folding state.
 - `Escape` leaves the mode and restores prior focus when possible. `Tab` leaves the mode and follows normal focus order.
 - The entry shortcut is inactive in editable fields and open dialogs; navigation mode ends on client-side navigation or document rerender.
 - Stack the toolbar's navigation button, folding menu, and active-mode shortcut guide vertically.
