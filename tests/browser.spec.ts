@@ -5,8 +5,40 @@ const extensionPath = resolve('dist');
 const html = `<!doctype html><html><body><div class="file-frame"><article class="markdown-body entry-content" itemprop="text"><div class="markdown-heading"><h1>One</h1><a id="one" class="anchor" href="#one">#</a></div><p>first</p><div class="markdown-heading"><h2>Two</h2><a id="two" class="anchor" href="#two">#</a></div><p>second</p><div class="markdown-heading"><h1>Three</h1><a id="three" class="anchor" href="#three">#</a></div><p>third</p></article></div></body></html>`;
 const navigationHtml = `<!doctype html><html><body><input aria-label="Search notes"><dialog>Dialog</dialog><div role="dialog" aria-modal="true" hidden>Inactive dialog</div><article class="markdown-body entry-content" itemprop="text"><div class="markdown-heading"><h1>One</h1><a id="one" class="anchor" href="#one">#</a></div><p>first</p><div class="markdown-heading"><h2>Two</h2><a id="two" class="anchor" href="#two">#</a></div><p>second</p><div class="markdown-heading"><h3>Inner</h3><a id="inner" class="anchor" href="#inner">#</a></div><p>inner text</p><div class="markdown-heading"><h1>Three</h1><a id="three" class="anchor" href="#three">#</a></div><p>third</p></article></body></html>`;
 const mermaidHtml = `<!doctype html><html><body><article class="markdown-body entry-content" itemprop="text"><div class="markdown-heading"><h1>Diagram</h1></div><div id="mermaid-host"></div><div class="markdown-heading"><h1>Following section</h1></div><p>following text</p></article></body></html>`;
+const readmeHtml = `<!doctype html><html><head><style>body{padding-top:160px;min-height:3000px}.readme-panel{width:1100px;border:1px solid #555}.readme-header{height:48px}.readme-content{overflow:auto;padding:32px}.markdown-body{min-height:1400px}.markdown-heading{margin-top:24px}</style></head><body><section id="readme" class="readme-panel"><div class="readme-header">README</div><div class="readme-content"><article class="markdown-body entry-content" itemprop="text"><div class="markdown-heading"><h1>One</h1></div><p>first</p><div class="markdown-heading"><h2>Two</h2></div><p>second</p></article></div></section></body></html>`;
 
 for (const host of ['github.com', 'tenant.ghe.com']) {
+  test(`positions the toolbar above a README inside an overflow container on ${host}`, async ({}, testInfo) => {
+    const context = await chromium.launchPersistentContext(testInfo.outputPath('profile'), {
+      headless: true,
+      channel: 'chromium',
+      args: [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`],
+    });
+    try {
+      const page = await context.newPage();
+      await page.setViewportSize({ width: 1280, height: 720 });
+      await page.route(`https://${host}/**`, route => route.fulfill({ status: 200, contentType: 'text/html', body: readmeHtml }));
+      await page.goto(`https://${host}/owner/repo`);
+      await expect(page.locator('.gfm-fold-toolbar-fixed')).toHaveCount(1);
+      const geometry = await page.evaluate(() => {
+        const toolbar = document.querySelector('.gfm-fold-toolbar')!.getBoundingClientRect();
+        const root = document.querySelector('.markdown-body')!.getBoundingClientRect();
+        const heading = document.querySelector('h1')!.getBoundingClientRect();
+        const content = document.querySelector('.readme-content')!.getBoundingClientRect();
+        return { toolbarTop: toolbar.top, toolbarBottom: toolbar.bottom, toolbarRight: toolbar.right, rootTop: root.top, headingTop: heading.top, contentRight: content.right };
+      });
+      expect(geometry.toolbarTop).toBeCloseTo(geometry.rootTop - 15, 0);
+      expect(geometry.toolbarBottom).toBeLessThan(geometry.headingTop);
+      expect(geometry.toolbarRight).toBeCloseTo(geometry.contentRight - 32, 0);
+      await page.evaluate(() => window.scrollTo(0, 600));
+      await expect.poll(() => page.locator('.gfm-fold-toolbar').evaluate(element => element.getBoundingClientRect().top)).toBeCloseTo(96, 0);
+      await page.evaluate(() => window.scrollTo(0, 1900));
+      await expect(page.locator('.gfm-fold-toolbar')).not.toBeInViewport();
+    } finally {
+      await context.close();
+    }
+  });
+
   test(`keeps a delayed Mermaid iframe renderable while folded on ${host}`, async ({}, testInfo) => {
     const context = await chromium.launchPersistentContext(testInfo.outputPath('profile'), {
       headless: true,

@@ -39,6 +39,14 @@ function keyFor(root: HTMLElement, url: URL): string {
   return `gfm-fold:v1:${url.origin}${url.pathname}:${pageKind(url)}:${Array.from(document.querySelectorAll('.markdown-body')).indexOf(root)}`;
 }
 
+function hasOverflowAncestor(root: HTMLElement): boolean {
+  for (let ancestor = root.parentElement; ancestor && ancestor !== document.documentElement; ancestor = ancestor.parentElement) {
+    const style = getComputedStyle(ancestor);
+    if (/auto|scroll|hidden/.test(`${style.overflowX} ${style.overflowY}`)) return true;
+  }
+  return false;
+}
+
 async function loadState(key: string): Promise<string[]> {
   if (memory.has(key)) return memory.get(key)!;
   try {
@@ -61,6 +69,7 @@ class Controller {
   private returnFocus: HTMLElement | null = null;
   private observer?: MutationObserver;
   private layoutObserver?: ResizeObserver;
+  private fixedToolbar = false;
   private disposed = false;
 
   private readonly alignToolbar = (): void => {
@@ -69,6 +78,18 @@ class Controller {
     const parentStyle = getComputedStyle(parent);
     const parentRight = parent.getBoundingClientRect().right -
       (parseFloat(parentStyle.paddingRight) || 0) - (parseFloat(parentStyle.borderRightWidth) || 0);
+    if (this.fixedToolbar) {
+      const toolbarHeight = this.toolbar.getBoundingClientRect().height;
+      const space = toolbarHeight + (parseFloat(getComputedStyle(this.toolbar).marginBottom) || 0);
+      if (this.root.style.getPropertyValue('--gfm-fold-toolbar-space') !== `${space}px`) {
+        this.root.style.setProperty('--gfm-fold-toolbar-space', `${space}px`);
+      }
+      const rootRect = this.root.getBoundingClientRect();
+      const top = Math.min(Math.max(rootRect.top - 15, 96), rootRect.bottom - toolbarHeight);
+      this.toolbar.style.top = `${top}px`;
+      this.toolbar.style.right = `${Math.max(16, innerWidth - parentRight)}px`;
+      return;
+    }
     const overhang = Math.max(0, parentRight - this.root.getBoundingClientRect().right);
     this.toolbar.style.marginRight = `${-overhang}px`;
   };
@@ -103,6 +124,12 @@ class Controller {
       section.button = button;
     }
     this.toolbar = this.makeToolbar(doc);
+    this.fixedToolbar = hasOverflowAncestor(this.root);
+    if (this.fixedToolbar) {
+      this.root.classList.add('gfm-fold-fixed-toolbar');
+      this.toolbar.classList.add('gfm-fold-toolbar-fixed');
+      window.addEventListener('scroll', this.alignToolbar, true);
+    }
     this.root.prepend(this.toolbar);
     this.alignToolbar();
     this.layoutObserver = new ResizeObserver(this.alignToolbar);
@@ -438,6 +465,11 @@ class Controller {
     this.observer?.disconnect();
     this.layoutObserver?.disconnect();
     window.removeEventListener('resize', this.alignToolbar);
+    if (this.fixedToolbar) {
+      window.removeEventListener('scroll', this.alignToolbar, true);
+      this.root.classList.remove('gfm-fold-fixed-toolbar');
+      this.root.style.removeProperty('--gfm-fold-toolbar-space');
+    }
     this.toolbar?.remove();
     if (this.doc) cleanupDocument(this.doc);
   }
