@@ -263,6 +263,19 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
       await expect(current).toHaveAttribute('aria-label', 'Collapse section: One');
       await page.keyboard.press('End');
       await expect(current).toHaveAttribute('aria-label', 'Collapse section: Three');
+      await page.keyboard.press('g');
+      await page.keyboard.press('g');
+      await expect(current).toHaveAttribute('aria-label', 'Collapse section: One');
+      await page.keyboard.press('Shift+G');
+      await expect(current).toHaveAttribute('aria-label', 'Collapse section: Three');
+      await page.keyboard.press('g');
+      await page.keyboard.press('j');
+      await expect(current).toHaveAttribute('aria-label', 'Collapse section: Three');
+      await page.keyboard.press('g');
+      await page.keyboard.press('g');
+      await expect(current).toHaveAttribute('aria-label', 'Collapse section: One');
+      await page.keyboard.press('End');
+      await expect(current).toHaveAttribute('aria-label', 'Collapse section: Three');
       await page.keyboard.press('j');
       await expect(current).toHaveAttribute('aria-label', 'Collapse section: Three');
       await page.keyboard.press('Enter');
@@ -329,7 +342,7 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
       const thirdText = page.getByText('third');
       const fold = async (key: string) => {
         await page.keyboard.press('z');
-        await page.keyboard.press(key === 'O' ? 'Shift+O' : key);
+        await page.keyboard.press(key === 'O' || key === 'R' ? `Shift+${key}` : key);
       };
       await expect(navigationButton).toBeVisible();
       await expect(menu.locator('option').first()).toHaveText('Folding');
@@ -345,7 +358,7 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
       expect(Math.abs(positions.buttonTop - positions.selectTop)).toBeLessThan(2);
       await page.keyboard.press('?');
       await expect(guide).toBeVisible();
-      await expect(guide.locator('.gfm-fold-nav-guide-row')).toHaveCount(16);
+      await expect(guide.locator('.gfm-fold-nav-guide-row')).toHaveCount(17);
       await guide.getByRole('button', { name: 'Close' }).click();
       await expect(guide).toBeHidden();
       await expect(navigationButton).toHaveAttribute('aria-pressed', 'true');
@@ -374,6 +387,18 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
       await expect(page.getByRole('heading', { name: 'Two' })).toBeHidden();
       await fold('r');
       await expect(page.getByRole('heading', { name: 'Two' })).toBeVisible();
+      await fold('m');
+      await page.evaluate(() => {
+        const testWindow = window as Window & { githubShortcutCount?: number };
+        testWindow.githubShortcutCount = 0;
+        window.addEventListener('keydown', event => {
+          if (event.key === 'R') testWindow.githubShortcutCount = (testWindow.githubShortcutCount ?? 0) + 1;
+        });
+      });
+      await fold('R');
+      await expect(page.getByRole('heading', { name: 'Two' })).toBeVisible();
+      await expect(navigationButton).toHaveAttribute('aria-pressed', 'true');
+      expect(await page.evaluate(() => (window as Window & { githubShortcutCount?: number }).githubShortcutCount)).toBe(0);
 
       await page.keyboard.press('End');
       await fold('c');

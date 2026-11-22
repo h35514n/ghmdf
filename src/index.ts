@@ -65,7 +65,7 @@ class Controller {
   private navigationButton?: HTMLButtonElement;
   private guideDialog?: HTMLDialogElement;
   private currentSection?: Section;
-  private pendingFoldPrefix = false;
+  private pendingPrefix: 'z' | 'g' | null = null;
   private returnFocus: HTMLElement | null = null;
   private observer?: MutationObserver;
   private layoutObserver?: ResizeObserver;
@@ -170,6 +170,7 @@ class Controller {
     rows.className = 'gfm-fold-guide-rows';
     const guide: [string, string][] = [
       ['j / k', 'Next / previous heading'],
+      ['g g / G', 'First / last heading'],
       ['h / l', 'Collapse / expand or move to parent / child'],
       ['Shift+← / →', 'Collapse / expand all'],
       ['Enter / Space', 'Toggle section'],
@@ -271,10 +272,6 @@ class Controller {
     section.button?.focus();
   }
 
-  private setFoldPrefix(pending: boolean): void {
-    this.pendingFoldPrefix = pending;
-  }
-
   private runFoldCommand(key: string, current: Section): void {
     if (!this.doc) return;
     if (key === 'o') current.collapsed = false;
@@ -312,7 +309,7 @@ class Controller {
   exitNavigation(restoreFocus: boolean): void {
     if (navigationController !== this) return;
     navigationController = null;
-    this.setFoldPrefix(false);
+    this.pendingPrefix = null;
     this.setNavigationButton(false);
     this.closeGuide();
     this.currentSection?.button?.classList.remove('gfm-fold-nav-current');
@@ -362,7 +359,7 @@ class Controller {
       }
       event.preventDefault();
       event.stopPropagation();
-      this.setFoldPrefix(false);
+      this.pendingPrefix = null;
       if (!event.repeat) selected.button.click();
       return;
     }
@@ -371,14 +368,25 @@ class Controller {
     if (event.key === '?' && !event.altKey && !event.ctrlKey && !event.metaKey && !event.repeat) {
       event.preventDefault();
       event.stopPropagation();
-      this.setFoldPrefix(false);
+      this.pendingPrefix = null;
       this.guideDialog?.showModal();
       return;
     }
-    if (this.pendingFoldPrefix) {
+    if (this.pendingPrefix === 'g') {
       if (['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) return;
-      this.setFoldPrefix(false);
-      if (!event.altKey && !event.ctrlKey && !event.metaKey && !event.repeat && ['o', 'c', 'r', 'm', 'a', 'O', 'z', 't', 'b'].includes(event.key)) {
+      this.pendingPrefix = null;
+      if (event.key === 'g' && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey && !event.repeat) {
+        event.preventDefault();
+        event.stopPropagation();
+        const first = this.visibleSections()[0];
+        if (first) this.focusSection(first);
+        return;
+      }
+    }
+    if (this.pendingPrefix === 'z') {
+      if (['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) return;
+      this.pendingPrefix = null;
+      if (!event.altKey && !event.ctrlKey && !event.metaKey && !event.repeat && ['o', 'c', 'r', 'R', 'm', 'a', 'O', 'z', 't', 'b'].includes(event.key)) {
         event.preventDefault();
         event.stopPropagation();
         if (event.key === 'z') current.heading.scrollIntoView({ block: 'center', inline: 'nearest' });
@@ -390,14 +398,14 @@ class Controller {
           heading.style.scrollMarginTop = previousMargin;
         }
         else if (event.key === 'b') current.heading.scrollIntoView({ block: 'end', inline: 'nearest' });
-        else this.runFoldCommand(event.key, current);
+        else this.runFoldCommand(event.key === 'R' ? 'r' : event.key, current);
         return;
       }
     }
-    if (!event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.repeat && event.key === 'z') {
+    if (!event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.repeat && (event.key === 'z' || event.key === 'g')) {
       event.preventDefault();
       event.stopPropagation();
-      this.setFoldPrefix(true);
+      this.pendingPrefix = event.key;
       return;
     }
     const visible = this.visibleSections();
@@ -413,6 +421,8 @@ class Controller {
       setAll(this.doc, false);
       this.save();
       next = current;
+    } else if (event.key === 'G' && event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      next = visible.at(-1);
     } else if (!event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
       if (key === 'k') next = visible[position - 1];
       else if (key === 'j') next = visible[position + 1];

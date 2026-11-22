@@ -116,7 +116,7 @@ Required behavior:
 
 - `Enter` or `Space` on a focused disclosure button toggles its section. In fold-navigation mode, plain `Tab` also toggles the selected section.
 - `Alt+Ctrl+F` enters a dedicated fold-navigation mode at a visible heading near the reading position. The toolbar's **Nav ^⌥f** button enters the mode and changes to **Exit ⎋** while active.
-- In the mode, `k`/`j` move among visible headings; `h`/`l` collapse or expand the current section, or move to its parent or first child. Plain arrow keys retain their browser behavior. `Home` and `End` move to the first and last visible headings. Navigation stops at the document boundaries.
+- In the mode, `k`/`j` move among visible headings; `h`/`l` collapse or expand the current section, or move to its parent or first child. Plain arrow keys retain their browser behavior. `Home` and `g g` move to the first visible heading; `End` and `G` move to the last. A pending `g` prefix is cleared when the mode ends or another key is pressed. Navigation stops at the document boundaries.
 - In the mode, `Shift+Left` collapses all sections and `Shift+Right` expands all sections. If a command hides the focused heading, focus moves to its visible ancestor.
 - In the mode, Evil-style sequences `z o`, `z c`, and `z a` open, close, or toggle the current section without changing descendant states. `z r` opens all sections, `z m` closes all sections, and `z O` opens the current section and all its descendants without changing sections outside that subtree. A pending `z` prefix is cleared when the mode ends or another key is pressed.
 - `z z` centers the selected heading vertically in the viewport without changing selection or folding state.
