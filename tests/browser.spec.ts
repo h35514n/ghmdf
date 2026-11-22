@@ -1,9 +1,11 @@
 import { test, expect, chromium } from '@playwright/test';
+import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 
 const extensionPath = resolve('dist');
 const html = `<!doctype html><html><body><div class="file-frame"><article class="markdown-body entry-content" itemprop="text"><div class="markdown-heading"><h1>One</h1><a id="one" class="anchor" href="#one">#</a></div><p>first</p><div class="markdown-heading"><h2>Two</h2><a id="two" class="anchor" href="#two">#</a></div><p>second</p><div class="markdown-heading"><h1>Three</h1><a id="three" class="anchor" href="#three">#</a></div><p>third</p></article></div></body></html>`;
 const navigationHtml = `<!doctype html><html><body><input aria-label="Search notes"><dialog>Dialog</dialog><div role="dialog" aria-modal="true" hidden>Inactive dialog</div><article class="markdown-body entry-content" itemprop="text"><div class="markdown-heading"><h1>One</h1><a id="one" class="anchor" href="#one">#</a></div><p>first</p><div class="markdown-heading"><h2>Two</h2><a id="two" class="anchor" href="#two">#</a></div><p>second</p><div class="markdown-heading"><h3>Inner</h3><a id="inner" class="anchor" href="#inner">#</a></div><p>inner text</p><div class="markdown-heading"><h1>Three</h1><a id="three" class="anchor" href="#three">#</a></div><p>third</p></article></body></html>`;
+const summaryHtml = `<!doctype html><html><body><article class="markdown-body entry-content" itemprop="text"><h1>One</h1><p>first <a href="https://secret.example">secret label</a> prose</p><h2>Nested</h2><p>nested text</p><img alt="secret image"><div class="mermaid">secret diagram</div><pre><code>secret code</code></pre><h1>Other</h1><p>outside text</p></article></body></html>`;
 const mermaidHtml = `<!doctype html><html><body><article class="markdown-body entry-content" itemprop="text"><div class="markdown-heading"><h1>Diagram</h1></div><div id="mermaid-host"></div><div class="markdown-heading"><h1>Following section</h1></div><p>following text</p></article></body></html>`;
 const readmeHtml = `<!doctype html><html><head><style>body{padding-top:160px;min-height:3000px}.readme-panel{width:1100px;border:1px solid #555}.readme-header{height:48px}.readme-content{overflow:auto;padding:32px}.markdown-body{min-height:1400px}.markdown-heading{margin-top:24px}</style></head><body><section id="readme" class="readme-panel"><div class="readme-header">README</div><div class="readme-content"><article class="markdown-body entry-content" itemprop="text"><div class="markdown-heading"><h1>One</h1></div><p>first</p><div class="markdown-heading"><h2>Two</h2></div><p>second</p></article></div></section></body></html>`;
 
@@ -350,7 +352,7 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
       await expect(navigationButton).toHaveAttribute('aria-pressed', 'true');
       await page.keyboard.press('?');
       await expect(guide).toBeVisible();
-      await expect(guide.locator('.gfm-fold-nav-guide-row')).toHaveCount(17);
+      await expect(guide.locator('.gfm-fold-nav-guide-row')).toHaveCount(18);
       await guide.getByRole('button', { name: 'Close' }).click();
       await expect(guide).toBeHidden();
       await expect(navigationButton).toHaveAttribute('aria-pressed', 'true');
@@ -450,3 +452,165 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
     }
   });
 }
+
+test('summarizes the selected subtree and handles bridge errors', async ({}, testInfo) => {
+  const requests: string[] = [];
+  let delayResponse = false;
+  let closedEarly = false;
+  const server = createServer(async (req, res) => {
+    if (req.headers.authorization !== 'Bearer test-token') {
+      res.writeHead(401, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Bridge token was rejected.' }));
+      return;
+    }
+    if (req.method === 'GET' && req.url === '/models') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ models: ['test-model'] }));
+      return;
+    }
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    const payload = JSON.parse(body);
+    requests.push(payload.text);
+    if (delayResponse) {
+      res.on('close', () => { if (!res.writableEnded) closedEarly = true; });
+      await new Promise(resolve => setTimeout(resolve, 500));
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ summary: '## Local summary\n\n**Purpose:** Explains the section.\n\n- First point\n\n| Item | Role |\n| --- | --- |\n| A | B |' }));
+  });
+  await new Promise<void>((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('No test bridge address');
+  const context = await chromium.launchPersistentContext(testInfo.outputPath('profile'), {
+    headless: true, channel: 'chromium',
+    args: [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`],
+  });
+  try {
+    const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
+    const options = await context.newPage();
+    await options.goto(await worker.evaluate(() => chrome.runtime.getURL('options.html')));
+    await options.getByLabel('Bridge address').fill(`http://127.0.0.1:${address.port}`);
+    await options.getByLabel('Bridge token').fill('test-token');
+    await options.getByLabel('Copilot model').fill('test-model');
+    await options.getByRole('button', { name: 'Save settings' }).click();
+    await expect(options.getByRole('status')).toHaveText('Settings saved.');
+    await options.getByRole('button', { name: 'Load available models' }).click();
+    await expect(options.getByRole('status')).toHaveText('1 models available.');
+    await expect(options.locator('#models option')).toHaveAttribute('value', 'test-model');
+    await options.close();
+    const page = await context.newPage();
+    await page.route('https://github.com/**', route => route.fulfill({ status: 200, contentType: 'text/html', body: summaryHtml }));
+    await page.goto('https://github.com/owner/repo');
+    await expect(page.locator('.gfm-fold-button')).toHaveCount(3);
+    await page.locator('.gfm-fold-nav-button').click();
+    await page.keyboard.press('h');
+    await expect(page.getByRole('heading', { name: 'Nested' })).toBeHidden();
+    delayResponse = true;
+    await page.keyboard.press('s');
+    const dialog = page.getByRole('dialog', { name: 'Section summary' });
+    await expect(dialog.getByRole('status')).toHaveText('Summarizing…');
+    await expect(dialog.locator('.gfm-fold-summary-spinner')).toBeVisible();
+    await expect(dialog.getByRole('heading', { name: 'Local summary' })).toBeVisible();
+    await expect(dialog.locator('.gfm-fold-summary-spinner')).toHaveCount(0);
+    delayResponse = false;
+    await expect(dialog.locator('.gfm-fold-summary-body strong')).toContainText('Purpose:');
+    await expect(dialog.locator('li')).toContainText('First point');
+    await expect(dialog.locator('table')).toContainText('Item');
+    const openedOptions = context.waitForEvent('page');
+    await dialog.getByRole('button', { name: 'Summary settings' }).click();
+    const settingsPage = await openedOptions;
+    await settingsPage.waitForLoadState();
+    await expect(settingsPage).toHaveURL(await worker.evaluate(() => chrome.runtime.getURL('options.html')));
+    await expect(settingsPage.getByLabel('Bridge token')).toBeVisible();
+    await settingsPage.close();
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toContain('Nested');
+    expect(requests[0]).toContain('nested text');
+    for (const absent of ['Other', 'outside text', 'secret label', 'secret image', 'secret diagram', 'secret code']) expect(requests[0]).not.toContain(absent);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('.gfm-fold-nav-current')).toBeFocused();
+    await expect(page.locator('.gfm-fold-nav-button')).toHaveAttribute('aria-pressed', 'true');
+
+    await page.keyboard.press('s');
+    await expect(dialog.getByRole('heading', { name: 'Local summary' })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Regenerate' })).toBeVisible();
+    expect(requests).toHaveLength(1);
+    delayResponse = true;
+    await dialog.getByRole('button', { name: 'Regenerate' }).click();
+    await expect(dialog.getByRole('status')).toHaveText('Summarizing…');
+    await expect.poll(() => requests.length).toBe(2);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect.poll(() => closedEarly).toBe(true);
+    delayResponse = false;
+
+    await page.keyboard.press('s');
+    await expect(dialog.getByRole('button', { name: 'Regenerate' })).toBeVisible();
+    expect(requests).toHaveLength(2);
+    await page.keyboard.press('Escape');
+
+    await page.locator('img').evaluate(element => element.setAttribute('alt', 'different excluded image'));
+    await page.keyboard.press('s');
+    await expect(dialog.getByRole('button', { name: 'Regenerate' })).toBeVisible();
+    expect(requests).toHaveLength(2);
+    await page.keyboard.press('Escape');
+
+    await worker.evaluate(async () => chrome.storage.local.set({ model: 'another-model' }));
+    await page.keyboard.press('s');
+    await expect(dialog.getByRole('heading', { name: 'Local summary' })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Regenerate' })).toBeHidden();
+    expect(requests).toHaveLength(3);
+    await page.keyboard.press('Escape');
+    await worker.evaluate(async () => chrome.storage.local.set({ model: 'test-model' }));
+
+    await page.locator('article.markdown-body > p').first().evaluate(element => { element.textContent = 'updated prose'; });
+    await expect(page.locator('.gfm-fold-button')).toHaveCount(3);
+    await expect(page.locator('.gfm-fold-nav-button')).toHaveAttribute('aria-pressed', 'false');
+    await page.locator('.gfm-fold-nav-button').click();
+    await page.keyboard.press('s');
+    await expect(dialog.getByRole('heading', { name: 'Local summary' })).toBeVisible();
+    expect(requests).toHaveLength(4);
+    expect(requests[3]).toContain('updated prose');
+    await page.keyboard.press('Escape');
+
+    await worker.evaluate(async () => {
+      const key = 'gfm-fold:summary-cache:v1';
+      const cache = (await chrome.storage.local.get(key))[key] as Record<string, { createdAt: number }>;
+      for (const entry of Object.values(cache)) entry.createdAt -= 24 * 60 * 60 * 1000;
+      await chrome.storage.local.set({ [key]: cache });
+    });
+    await page.keyboard.press('s');
+    await expect(dialog.getByRole('heading', { name: 'Local summary' })).toBeVisible();
+    expect(requests).toHaveLength(5);
+    await page.keyboard.press('Escape');
+
+    await page.reload();
+    await expect(page.locator('.gfm-fold-button')).toHaveCount(3);
+    await page.locator('article.markdown-body > p').first().evaluate(element => { element.textContent = 'updated prose'; });
+    await expect(page.locator('.gfm-fold-button')).toHaveCount(3);
+    await page.locator('.gfm-fold-nav-button').click();
+    await page.keyboard.press('s');
+    await expect(dialog.getByRole('button', { name: 'Regenerate' })).toBeVisible();
+    expect(requests).toHaveLength(5);
+    await page.keyboard.press('Escape');
+
+    await worker.evaluate(async () => chrome.storage.local.set({ bridgeToken: 'wrong-token' }));
+    await page.keyboard.press('s');
+    await expect(dialog).toContainText('Bridge token was rejected.');
+    await expect(dialog.locator('.gfm-fold-summary-spinner')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+
+    await worker.evaluate(async () => chrome.storage.local.set({ bridgeUrl: 'http://127.0.0.1:1', bridgeToken: 'test-token' }));
+    await page.keyboard.press('s');
+    await expect(dialog).toContainText('Cannot reach the local bridge.');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.gfm-fold-nav-button')).toHaveAttribute('aria-pressed', 'false');
+  } finally {
+    await context.close();
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+  }
+});

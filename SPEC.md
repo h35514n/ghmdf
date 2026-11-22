@@ -118,6 +118,7 @@ Required behavior:
 - `z t` places the selected heading at the top of the viewport without changing selection or folding state.
 - `z b` places the selected heading at the bottom of the viewport without changing selection or folding state.
 - `?` opens a modal shortcut guide while the mode is active. Its close button or `Escape` closes the guide and returns focus to the selected heading while leaving the mode active.
+- `s` opens a modal summary for the selected section, including nested headings and text even when folded. Escape closes the summary and returns focus to the heading while leaving navigation active.
 - Outside the guide, `Escape` leaves the mode and restores prior focus when possible. `Shift+Tab` leaves the mode and moves focus backward normally.
 - The entry shortcut is inactive in editable fields and open dialogs; navigation mode ends on client-side navigation or document rerender.
 - Place **Nav ^⌥f** at the padded right edge of the surrounding Markdown panel even when the Markdown body is narrower. The button stays visible while scrolling within the Markdown container, with clearance below GitHub's header, and leaves view at the container's end. Entering the mode does not display the guide or an inline key-sequence hint.
@@ -209,6 +210,10 @@ Dispose of event handlers and stale section references when a Markdown container
 Persist folding state per document.
 
 Use `chrome.storage.local` or an equivalent Manifest V3-compatible storage mechanism.
+
+Summary options include Copilot model, a loopback bridge address and token, and a 2,000–50,000 character text limit defaulting to 12,000. Only `s` sends filtered section text to the local bridge. The input excludes links and their labels, images, diagrams, and code blocks. If it exceeds the limit, remove body blocks from deepest subsections first, retaining headings, and report omissions. The bridge uses a short-lived Copilot SDK session with no tools and returns a Markdown summary.
+Show an indeterminate progress indicator while summarizing. Cache successful summaries for 24 hours in trusted local extension storage, keyed by a hash of the filtered text, document and section identity, model, bridge identity, and prompt version. Limit the cache to 100 entries and 1 MiB with least recently used eviction. A cached result offers Regenerate; errors and cancelled results are not cached.
+The summary prompt asks what the section is doing and calls for fewer than 500 words. Render the response as Markdown in the modal without activating its links, images, or raw HTML.
 
 Persist:
 

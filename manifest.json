@@ -2,8 +2,11 @@
   "manifest_version": 3,
   "name": "GitHub Markdown Folding",
   "version": "0.1.0",
-  "description": "Hierarchical folding for rendered GitHub Markdown.",
+  "description": "Hierarchical folding and Copilot summaries for rendered GitHub Markdown.",
   "permissions": ["storage"],
+  "host_permissions": ["http://127.0.0.1/*", "http://localhost/*"],
+  "background": { "service_worker": "background.js" },
+  "options_page": "options.html",
   "content_scripts": [{
     "matches": ["https://github.com/*", "https://*.ghe.com/*"],
     "js": ["content.js"],

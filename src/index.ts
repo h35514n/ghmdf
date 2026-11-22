@@ -1,4 +1,6 @@
 import { applyVisibility, buildDocument, cleanupDocument, setAll, type FoldDocument, type Section } from './folding';
+import { extractSummary } from './summary';
+import { renderSummaryMarkdown } from './summary-markdown';
 
 const active = new Map<HTMLElement, Controller>();
 const memory = new Map<string, string[]>();
@@ -50,8 +52,8 @@ function hasOverflowAncestor(root: HTMLElement): boolean {
 async function loadState(key: string): Promise<string[]> {
   if (memory.has(key)) return memory.get(key)!;
   try {
-    const stored: unknown = (await chrome.storage.local.get(key))[key];
-    const ids = Array.isArray(stored) ? stored.filter((value): value is string => typeof value === 'string') : [];
+    const response: { ok: boolean; ids?: string[] } = await chrome.runtime.sendMessage({ type: 'fold:get', key });
+    const ids = response.ok && Array.isArray(response.ids) ? response.ids : [];
     memory.set(key, ids);
     return ids;
   } catch {
@@ -64,6 +66,12 @@ class Controller {
   private toolbar?: HTMLElement;
   private navigationButton?: HTMLButtonElement;
   private guideDialog?: HTMLDialogElement;
+  private summaryDialog?: HTMLDialogElement;
+  private summaryBody?: HTMLElement;
+  private summaryOmission?: HTMLElement;
+  private summaryRegenerate?: HTMLButtonElement;
+  private summaryRequestId?: string;
+  private summarySection?: Section;
   private currentSection?: Section;
   private pendingPrefix: 'z' | 'g' | null = null;
   private returnFocus: HTMLElement | null = null;
@@ -184,6 +192,7 @@ class Controller {
       ['z z', 'Center selected heading'],
       ['z t', 'Place selected heading at top'],
       ['z b', 'Place selected heading at bottom'],
+      ['s', 'Summarize selected section'],
       ['Esc', 'Leave navigation'],
       ['Shift+Tab', 'Leave and move focus back'],
     ];
@@ -203,8 +212,96 @@ class Controller {
       this.closeGuide();
     });
     this.guideDialog = dialog;
-    toolbar.append(navigationButton, dialog);
+    const summaryDialog = document.createElement('dialog');
+    summaryDialog.className = 'gfm-fold-summary';
+    summaryDialog.setAttribute('aria-label', 'Section summary');
+    const summaryHeader = document.createElement('div');
+    summaryHeader.className = 'gfm-fold-summary-header';
+    const summaryTitle = document.createElement('strong');
+    summaryTitle.textContent = 'Section summary';
+    const summaryClose = document.createElement('button');
+    summaryClose.type = 'button';
+    summaryClose.textContent = 'Close';
+    summaryClose.addEventListener('click', () => this.closeSummary());
+    summaryHeader.append(summaryTitle, summaryClose);
+    const summaryOmission = document.createElement('p');
+    summaryOmission.className = 'gfm-fold-summary-omission';
+    const summaryBody = document.createElement('div');
+    summaryBody.className = 'gfm-fold-summary-body';
+    summaryBody.setAttribute('aria-live', 'polite');
+    const regenerateButton = document.createElement('button');
+    regenerateButton.type = 'button';
+    regenerateButton.textContent = 'Regenerate';
+    regenerateButton.hidden = true;
+    regenerateButton.addEventListener('click', () => {
+      if (this.summarySection) void this.summarize(this.summarySection, true);
+    });
+    const settingsButton = document.createElement('button');
+    settingsButton.type = 'button';
+    settingsButton.textContent = 'Summary settings';
+    settingsButton.addEventListener('click', () => {
+      void chrome.runtime.sendMessage({ type: 'summary:open-settings' }).then(
+        (response: { ok: boolean; error?: string } | undefined) => {
+          if (!response?.ok && this.summaryBody) this.summaryBody.textContent = response?.error || 'Could not open summary settings.';
+        },
+        () => { if (this.summaryBody) this.summaryBody.textContent = 'Could not open summary settings.'; },
+      );
+    });
+    summaryDialog.append(summaryHeader, summaryOmission, summaryBody, regenerateButton, settingsButton);
+    summaryDialog.addEventListener('cancel', event => { event.preventDefault(); this.closeSummary(); });
+    this.summaryDialog = summaryDialog;
+    this.summaryBody = summaryBody;
+    this.summaryOmission = summaryOmission;
+    this.summaryRegenerate = regenerateButton;
+    toolbar.append(navigationButton, dialog, summaryDialog);
     return toolbar;
+  }
+
+  private closeSummary(): void {
+    if (this.summaryRequestId) {
+      void chrome.runtime.sendMessage({ type: 'summary:cancel', requestId: this.summaryRequestId }).catch(() => {});
+      this.summaryRequestId = undefined;
+    }
+    if (!this.summaryDialog?.open) return;
+    this.summaryDialog.close();
+    this.summarySection = undefined;
+    if (navigationController === this) this.currentSection?.button?.focus();
+  }
+
+  private async summarize(section: Section, force = false): Promise<void> {
+    if (!this.summaryDialog || !this.summaryBody || !this.summaryOmission || !this.summaryRegenerate) return;
+    const requestId = crypto.randomUUID();
+    this.summaryRequestId = requestId;
+    this.summarySection = section;
+    this.summaryRegenerate.hidden = true;
+    const spinner = document.createElement('span');
+    spinner.className = 'gfm-fold-summary-spinner';
+    spinner.setAttribute('aria-hidden', 'true');
+    const loading = document.createElement('span');
+    loading.setAttribute('role', 'status');
+    loading.textContent = 'Summarizing…';
+    const progress = document.createElement('div');
+    progress.className = 'gfm-fold-summary-progress';
+    progress.append(spinner, loading);
+    this.summaryBody.replaceChildren(progress);
+    this.summaryOmission.textContent = '';
+    if (!this.summaryDialog.open) this.summaryDialog.showModal();
+    try {
+      const settings: { ok: boolean; limit?: number; error?: string } = await chrome.runtime.sendMessage({ type: 'summary:settings' });
+      if (!settings.ok || !settings.limit) throw new Error(settings.error || 'Could not read summary settings.');
+      if (this.summaryRequestId !== requestId) return;
+      const payload = extractSummary(section, settings.limit);
+      if (payload.omittedBlocks) this.summaryOmission.textContent = `${payload.omittedBlocks} text block${payload.omittedBlocks === 1 ? '' : 's'} omitted (${payload.omittedCharacters.toLocaleString()} characters) to fit the limit.`;
+      const response: { ok: boolean; summary?: string; cached?: boolean; error?: string } = await chrome.runtime.sendMessage({ type: 'summary:start', requestId, text: payload.text, documentUrl: `${location.origin}${location.pathname}`, sectionId: section.id, force });
+      if (this.summaryRequestId !== requestId) return;
+      if (!response.ok || !response.summary) throw new Error(response.error || 'Copilot returned no summary.');
+      this.summaryBody.innerHTML = renderSummaryMarkdown(response.summary);
+      this.summaryRegenerate.hidden = !response.cached;
+    } catch (error) {
+      if (this.summaryRequestId === requestId) this.summaryBody.textContent = error instanceof Error ? error.message : 'Could not summarize this section.';
+    } finally {
+      if (this.summaryRequestId === requestId) this.summaryRequestId = undefined;
+    }
   }
 
   private closeGuide(): void {
@@ -297,6 +394,7 @@ class Controller {
     this.pendingPrefix = null;
     this.setNavigationButton(false);
     this.closeGuide();
+    this.closeSummary();
     this.currentSection?.button?.classList.remove('gfm-fold-nav-current');
     this.currentSection = undefined;
     const prior = this.returnFocus;
@@ -307,6 +405,7 @@ class Controller {
   handleFocus(target: EventTarget | null): void {
     if (navigationController !== this) return;
     if (target instanceof Node && this.guideDialog?.contains(target)) return;
+    if (target instanceof Node && this.summaryDialog?.contains(target)) return;
     if (target === this.navigationButton) return;
     const section = this.visibleSections().find(item => item.button === target);
     if (section) {
@@ -323,6 +422,14 @@ class Controller {
         event.preventDefault();
         event.stopPropagation();
         this.closeGuide();
+      }
+      return;
+    }
+    if (this.summaryDialog?.open) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        this.closeSummary();
       }
       return;
     }
@@ -393,6 +500,13 @@ class Controller {
       this.pendingPrefix = event.key;
       return;
     }
+    if (event.key === 's' && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.repeat) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.pendingPrefix = null;
+      void this.summarize(current);
+      return;
+    }
     const visible = this.visibleSections();
     const position = visible.indexOf(current);
     const key = event.key;
@@ -436,7 +550,7 @@ class Controller {
     if (!this.doc) return;
     const ids = this.doc.sections.filter(section => section.collapsed).map(section => section.id);
     memory.set(this.key, ids);
-    void chrome.storage.local.set({ [this.key]: ids }).catch(() => {});
+    void chrome.runtime.sendMessage({ type: 'fold:set', key: this.key, ids }).catch(() => {});
   }
 
   private observe(): void {
