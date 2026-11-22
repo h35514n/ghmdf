@@ -107,6 +107,13 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
       await expect(current).toHaveAttribute('aria-label', 'Collapse section: Two');
       await page.keyboard.press('k');
       await expect(current).toHaveAttribute('aria-label', 'Collapse section: One');
+      const plainArrowsAreUnmapped = await current.evaluate(button =>
+        ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].every(key =>
+          button.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+        )
+      );
+      expect(plainArrowsAreUnmapped).toBe(true);
+      await expect(current).toHaveAttribute('aria-label', 'Collapse section: One');
       await page.keyboard.press('l');
       await expect(current).toHaveAttribute('aria-label', 'Collapse section: Two');
       await page.keyboard.press('h');
@@ -120,25 +127,25 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
       await expect(current).toHaveAttribute('aria-label', 'Collapse section: Two');
       await page.keyboard.press('k');
       await expect(current).toHaveAttribute('aria-label', 'Collapse section: One');
-      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('j');
       await expect(current).toHaveAttribute('aria-label', 'Collapse section: Two');
-      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('l');
       await expect(current).toHaveAttribute('aria-label', 'Collapse section: Inner');
-      await page.keyboard.press('ArrowLeft');
+      await page.keyboard.press('h');
       await expect(current).toHaveAttribute('aria-label', 'Expand section: Inner');
-      await page.keyboard.press('ArrowLeft');
+      await page.keyboard.press('h');
       await expect(current).toHaveAttribute('aria-label', 'Collapse section: Two');
-      await page.keyboard.press('ArrowLeft');
+      await page.keyboard.press('h');
       await expect(current).toHaveAttribute('aria-label', 'Expand section: Two');
       await expect(page.getByRole('heading', { name: 'Inner' })).toBeHidden();
-      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('l');
       await expect(page.getByRole('heading', { name: 'Inner' })).toBeVisible();
-      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('l');
       await expect(current).toHaveAttribute('aria-label', 'Expand section: Inner');
       await page.keyboard.press('Shift+ArrowLeft');
       await expect(current).toHaveAttribute('aria-label', 'Expand section: One');
       await expect(page.getByRole('heading', { name: 'Two' })).toBeHidden();
-      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('j');
       await expect(current).toHaveAttribute('aria-label', 'Expand section: Three');
       await page.keyboard.press('Shift+ArrowRight');
       await expect(current).toHaveAttribute('aria-label', 'Collapse section: Three');
@@ -147,7 +154,7 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
       await expect(current).toHaveAttribute('aria-label', 'Collapse section: One');
       await page.keyboard.press('End');
       await expect(current).toHaveAttribute('aria-label', 'Collapse section: Three');
-      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('j');
       await expect(current).toHaveAttribute('aria-label', 'Collapse section: Three');
       await page.keyboard.press('Enter');
       await expect(current).toHaveAttribute('aria-label', 'Expand section: Three');
@@ -228,7 +235,7 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
       expect(Math.abs(positions.buttonTop - positions.selectTop)).toBeLessThan(2);
       await page.keyboard.press('?');
       await expect(guide).toBeVisible();
-      await expect(guide.locator('.gfm-fold-nav-guide-row')).toHaveCount(18);
+      await expect(guide.locator('.gfm-fold-nav-guide-row')).toHaveCount(16);
       await guide.getByRole('button', { name: 'Close' }).click();
       await expect(guide).toBeHidden();
       await expect(navigationButton).toHaveAttribute('aria-pressed', 'true');
@@ -241,8 +248,8 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
       await expect(navigationButton).toHaveAttribute('aria-pressed', 'true');
       await expect(navigationButton).toHaveText('Exit');
 
-      await page.keyboard.press('ArrowDown');
-      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('j');
+      await page.keyboard.press('j');
       await expect(current).toHaveAttribute('aria-label', 'Collapse section: Inner');
       await fold('c');
       await expect(innerText).toBeHidden();
@@ -262,10 +269,10 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
       await fold('c');
       await expect(thirdText).toBeHidden();
       await page.keyboard.press('Home');
-      await page.keyboard.press('ArrowDown');
-      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('j');
+      await page.keyboard.press('j');
       await fold('c');
-      await page.keyboard.press('ArrowUp');
+      await page.keyboard.press('k');
       await fold('c');
       await fold('o');
       await expect(page.getByRole('heading', { name: 'Inner' })).toBeVisible();
@@ -303,7 +310,7 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
 
       await page.keyboard.press('z');
       await expect(page.locator('.gfm-fold-nav-sequence')).toBeVisible();
-      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('j');
       await expect(page.locator('.gfm-fold-nav-sequence')).toBeHidden();
       await expect(current).toHaveAttribute('aria-label', 'Collapse section: Inner');
       await page.keyboard.press('z');

@@ -127,8 +127,6 @@ class Controller {
     const rows = document.createElement('div');
     rows.className = 'gfm-fold-guide-rows';
     const guide: [string, string][] = [
-      ['↑ / ↓', 'Previous / next heading'],
-      ['← / →', 'Collapse / expand or move to parent / child'],
       ['j / k', 'Next / previous heading'],
       ['h / l', 'Collapse / expand or move to parent / child'],
       ['Shift+← / →', 'Collapse / expand all'],
@@ -365,7 +363,7 @@ class Controller {
     }
     const visible = this.visibleSections();
     const position = visible.indexOf(current);
-    const key = ({ h: 'ArrowLeft', j: 'ArrowDown', k: 'ArrowUp', l: 'ArrowRight' } as Record<string, string>)[event.key] ?? event.key;
+    const key = event.key;
     let next: Section | undefined;
     if (event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey && event.key === 'ArrowLeft') {
       setAll(this.doc, true);
@@ -377,17 +375,17 @@ class Controller {
       this.save();
       next = current;
     } else if (!event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
-      if (key === 'ArrowUp') next = visible[position - 1];
-      else if (key === 'ArrowDown') next = visible[position + 1];
+      if (key === 'k') next = visible[position - 1];
+      else if (key === 'j') next = visible[position + 1];
       else if (key === 'Home') next = visible[0];
       else if (key === 'End') next = visible.at(-1);
-      else if (key === 'ArrowLeft') {
+      else if (key === 'h') {
         if (!current.collapsed) {
           current.collapsed = true;
           applyVisibility(this.doc);
           this.save();
         } else next = current.parent ?? undefined;
-      } else if (key === 'ArrowRight') {
+      } else if (key === 'l') {
         if (current.collapsed) {
           current.collapsed = false;
           applyVisibility(this.doc);
