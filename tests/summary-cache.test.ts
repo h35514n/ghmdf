@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { pruneSummaryCache, summaryCacheKey, SUMMARY_CACHE_MAX_BYTES, SUMMARY_CACHE_MAX_ENTRIES, SUMMARY_CACHE_TTL_MS } from '../src/summary-cache';
 
-const base = { text: '# Section\n\nBody', documentUrl: 'https://github.com/owner/repo', sectionId: 'github:section', model: 'model-a', bridgeUrl: 'http://127.0.0.1:43171', bridgeToken: 'token-a' };
+const base = { text: '# Section\n\nBody', documentUrl: 'https://github.com/owner/repo', sectionId: 'github:section', model: 'model-a' };
 
 describe('summary cache', () => {
-  it('keys by exact filtered text, section, model, and bridge identity', async () => {
+  it('keys by exact filtered text, section, model, and provider version', async () => {
     const key = await summaryCacheKey(base);
     expect(key).toMatch(/^[a-f0-9]{64}$/);
     expect(await summaryCacheKey({ ...base })).toBe(key);
-    for (const field of ['text', 'documentUrl', 'sectionId', 'model', 'bridgeUrl', 'bridgeToken'] as const) {
+    for (const field of ['text', 'documentUrl', 'sectionId', 'model'] as const) {
       expect(await summaryCacheKey({ ...base, [field]: `${base[field]}-changed` })).not.toBe(key);
     }
   });

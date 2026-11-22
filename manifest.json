@@ -3,8 +3,8 @@
   "name": "GitHub Markdown Folding",
   "version": "0.1.0",
   "description": "Hierarchical folding and Copilot summaries for rendered GitHub Markdown.",
-  "permissions": ["storage"],
-  "host_permissions": ["http://127.0.0.1/*", "http://localhost/*"],
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAo2O9h5inqRAMskFDsB/sBgCrG99e6+64PqnzcYnUjajA1TvXOBnVjHCXk+5PvPA+pPz13tgX2mwIzcHhaI4W0Wdk1BJIqxPmIkVgdvIpkrh1SkzQGyRvIvgaqdYWcbpVWmYcRCJ5iNKjQzXC1KUiR6PwKUcL7KrnkWPBDrFhn3nQy63JFknWvxF8fj+oNl8ocA2JYsurcbk22yijY5JJdQOEyqLOVRRCwB9V6s86QGAW7BK5BOtKH9SZmULwOGZDctaF/8Zt6biK9pP4b+IuXeGLqM5fUy72BdoJ/Xk4Ivik8z/iv/06ilQRgs70CEbIqz/ijpai9MWZh7NDirGeDwIDAQAB",
+  "permissions": ["storage", "nativeMessaging"],
   "background": { "service_worker": "background.js" },
   "options_page": "options.html",
   "content_scripts": [{

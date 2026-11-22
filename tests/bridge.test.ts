@@ -50,7 +50,16 @@ describe('local bridge', () => {
     });
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ summary: 'A short summary.' });
-    expect(calls[0]).toMatchObject({ model: 'test-model', tools: { availableTools: [] }, state: { infiniteSessions: { enabled: false } } });
+    expect(calls[0]).toMatchObject({
+      model: 'test-model',
+      tools: { availableTools: [], manageScheduleEnabled: false },
+      skills: { enabled: false },
+      instructions: { skipCustomInstructions: true },
+      hooks: { enableRepositoryHooks: false },
+      git: { enableHostGitOperations: false },
+      state: { infiniteSessions: { enabled: false }, enableCrossSessionStore: false, memory: { enabled: false } },
+      systemMessage: { mode: 'customize', sections: { environment_context: { action: 'remove' } } },
+    });
     expect(calls[1]).toMatchObject({ prompt: expect.stringContaining('What is this section doing?') });
     expect(calls[0]).toMatchObject({ systemMessage: { content: expect.stringContaining('fewer than 500 words') } });
     expect(calls.slice(2)).toEqual(['disconnect', ['delete', 'session-1']]);

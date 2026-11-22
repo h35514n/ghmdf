@@ -1,5 +1,4 @@
 import { test, expect, chromium } from '@playwright/test';
-import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 
 const extensionPath = resolve('dist');
@@ -453,48 +452,59 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
   });
 }
 
-test('summarizes the selected subtree and handles bridge errors', async ({}, testInfo) => {
-  const requests: string[] = [];
-  let delayResponse = false;
-  let closedEarly = false;
-  const server = createServer(async (req, res) => {
-    if (req.headers.authorization !== 'Bearer test-token') {
-      res.writeHead(401, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Bridge token was rejected.' }));
-      return;
-    }
-    if (req.method === 'GET' && req.url === '/models') {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ models: ['test-model'] }));
-      return;
-    }
-    let body = '';
-    for await (const chunk of req) body += chunk;
-    const payload = JSON.parse(body);
-    requests.push(payload.text);
-    if (delayResponse) {
-      res.on('close', () => { if (!res.writableEnded) closedEarly = true; });
-      await new Promise(resolve => setTimeout(resolve, 500));
-    }
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ summary: '## Local summary\n\n**Purpose:** Explains the section.\n\n- First point\n\n| Item | Role |\n| --- | --- |\n| A | B |' }));
-  });
-  await new Promise<void>((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
-  const address = server.address();
-  if (!address || typeof address === 'string') throw new Error('No test bridge address');
+test('summarizes the selected subtree through native messaging', async ({}, testInfo) => {
   const context = await chromium.launchPersistentContext(testInfo.outputPath('profile'), {
     headless: true, channel: 'chromium',
     args: [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`],
   });
   try {
     const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
+    expect(await worker.evaluate(() => chrome.runtime.id)).toBe('baceblclnkaoahccecfaehagbjmnhenc');
+    await worker.evaluate(() => {
+      type State = { requests: string[]; delayResponse: boolean; closedEarly: boolean; fail: boolean; missing: boolean };
+      const state: State = { requests: [], delayResponse: false, closedEarly: false, fail: false, missing: false };
+      (globalThis as typeof globalThis & { fakeHost: State }).fakeHost = state;
+      Object.defineProperty(chrome.runtime, 'connectNative', { configurable: true, value: () => {
+        if (state.missing) throw new Error('Native host missing.');
+        let disconnected = false;
+        let completed = false;
+        let requestType = '';
+        const messages: Array<(value: unknown) => void> = [];
+        const disconnects: Array<() => void> = [];
+        const port = {
+          onMessage: { addListener: (listener: (value: unknown) => void) => { messages.push(listener); } },
+          onDisconnect: { addListener: (listener: () => void) => { disconnects.push(listener); } },
+          postMessage: (request: { type: string; text?: string }) => {
+            requestType = request.type;
+            if (request.type === 'summarize') state.requests.push(request.text ?? '');
+            setTimeout(() => {
+              if (disconnected) return;
+              completed = true;
+              const response = request.type === 'models' ? { ok: true, models: ['test-model'] }
+                : request.type === 'health' ? { ok: true, models: 1 }
+                : state.fail ? { ok: false, error: 'Copilot provider failed.' }
+                  : { ok: true, summary: '## Local summary\n\n**Purpose:** Explains the section.\n\n- First point\n\n| Item | Role |\n| --- | --- |\n| A | B |' };
+              messages.forEach(listener => listener(response));
+            }, state.delayResponse && request.type === 'summarize' ? 500 : 0);
+          },
+          disconnect: () => {
+            if (!completed && requestType === 'summarize') state.closedEarly = true;
+            disconnected = true;
+            disconnects.forEach(listener => listener());
+          },
+        };
+        return port;
+      } });
+    });
+    const hostState = () => worker.evaluate(() => (globalThis as typeof globalThis & { fakeHost: { requests: string[]; closedEarly: boolean } }).fakeHost);
+    const setHost = (values: Record<string, unknown>) => worker.evaluate(values => Object.assign((globalThis as typeof globalThis & { fakeHost: object }).fakeHost, values), values);
     const options = await context.newPage();
     await options.goto(await worker.evaluate(() => chrome.runtime.getURL('options.html')));
-    await options.getByLabel('Bridge address').fill(`http://127.0.0.1:${address.port}`);
-    await options.getByLabel('Bridge token').fill('test-token');
     await options.getByLabel('Copilot model').fill('test-model');
     await options.getByRole('button', { name: 'Save settings' }).click();
     await expect(options.getByRole('status')).toHaveText('Settings saved.');
+    await options.getByRole('button', { name: 'Check connection' }).click();
+    await expect(options.getByRole('status')).toHaveText('Connected to Copilot helper.');
     await options.getByRole('button', { name: 'Load available models' }).click();
     await expect(options.getByRole('status')).toHaveText('1 models available.');
     await expect(options.locator('#models option')).toHaveAttribute('value', 'test-model');
@@ -506,14 +516,14 @@ test('summarizes the selected subtree and handles bridge errors', async ({}, tes
     await page.locator('.gfm-fold-nav-button').click();
     await page.keyboard.press('h');
     await expect(page.getByRole('heading', { name: 'Nested' })).toBeHidden();
-    delayResponse = true;
+    await setHost({ delayResponse: true });
     await page.keyboard.press('s');
     const dialog = page.getByRole('dialog', { name: 'Section summary' });
     await expect(dialog.getByRole('status')).toHaveText('Summarizing…');
     await expect(dialog.locator('.gfm-fold-summary-spinner')).toBeVisible();
     await expect(dialog.getByRole('heading', { name: 'Local summary' })).toBeVisible();
     await expect(dialog.locator('.gfm-fold-summary-spinner')).toHaveCount(0);
-    delayResponse = false;
+    await setHost({ delayResponse: false });
     await expect(dialog.locator('.gfm-fold-summary-body strong')).toContainText('Purpose:');
     await expect(dialog.locator('li')).toContainText('First point');
     await expect(dialog.locator('table')).toContainText('Item');
@@ -522,12 +532,12 @@ test('summarizes the selected subtree and handles bridge errors', async ({}, tes
     const settingsPage = await openedOptions;
     await settingsPage.waitForLoadState();
     await expect(settingsPage).toHaveURL(await worker.evaluate(() => chrome.runtime.getURL('options.html')));
-    await expect(settingsPage.getByLabel('Bridge token')).toBeVisible();
+    await expect(settingsPage.getByRole('button', { name: 'Check connection' })).toBeVisible();
     await settingsPage.close();
-    expect(requests).toHaveLength(1);
-    expect(requests[0]).toContain('Nested');
-    expect(requests[0]).toContain('nested text');
-    for (const absent of ['Other', 'outside text', 'secret label', 'secret image', 'secret diagram', 'secret code']) expect(requests[0]).not.toContain(absent);
+    expect((await hostState()).requests).toHaveLength(1);
+    expect((await hostState()).requests[0]).toContain('Nested');
+    expect((await hostState()).requests[0]).toContain('nested text');
+    for (const absent of ['Other', 'outside text', 'secret label', 'secret image', 'secret diagram', 'secret code']) expect((await hostState()).requests[0]).not.toContain(absent);
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
     await expect(page.locator('.gfm-fold-nav-current')).toBeFocused();
@@ -536,32 +546,32 @@ test('summarizes the selected subtree and handles bridge errors', async ({}, tes
     await page.keyboard.press('s');
     await expect(dialog.getByRole('heading', { name: 'Local summary' })).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Regenerate' })).toBeVisible();
-    expect(requests).toHaveLength(1);
-    delayResponse = true;
+    expect((await hostState()).requests).toHaveLength(1);
+    await setHost({ delayResponse: true });
     await dialog.getByRole('button', { name: 'Regenerate' }).click();
     await expect(dialog.getByRole('status')).toHaveText('Summarizing…');
-    await expect.poll(() => requests.length).toBe(2);
+    await expect.poll(async () => (await hostState()).requests.length).toBe(2);
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
-    await expect.poll(() => closedEarly).toBe(true);
-    delayResponse = false;
+    await expect.poll(async () => (await hostState()).closedEarly).toBe(true);
+    await setHost({ delayResponse: false });
 
     await page.keyboard.press('s');
     await expect(dialog.getByRole('button', { name: 'Regenerate' })).toBeVisible();
-    expect(requests).toHaveLength(2);
+    expect((await hostState()).requests).toHaveLength(2);
     await page.keyboard.press('Escape');
 
     await page.locator('img').evaluate(element => element.setAttribute('alt', 'different excluded image'));
     await page.keyboard.press('s');
     await expect(dialog.getByRole('button', { name: 'Regenerate' })).toBeVisible();
-    expect(requests).toHaveLength(2);
+    expect((await hostState()).requests).toHaveLength(2);
     await page.keyboard.press('Escape');
 
     await worker.evaluate(async () => chrome.storage.local.set({ model: 'another-model' }));
     await page.keyboard.press('s');
     await expect(dialog.getByRole('heading', { name: 'Local summary' })).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Regenerate' })).toBeHidden();
-    expect(requests).toHaveLength(3);
+    expect((await hostState()).requests).toHaveLength(3);
     await page.keyboard.press('Escape');
     await worker.evaluate(async () => chrome.storage.local.set({ model: 'test-model' }));
 
@@ -571,8 +581,8 @@ test('summarizes the selected subtree and handles bridge errors', async ({}, tes
     await page.locator('.gfm-fold-nav-button').click();
     await page.keyboard.press('s');
     await expect(dialog.getByRole('heading', { name: 'Local summary' })).toBeVisible();
-    expect(requests).toHaveLength(4);
-    expect(requests[3]).toContain('updated prose');
+    expect((await hostState()).requests).toHaveLength(4);
+    expect((await hostState()).requests[3]).toContain('updated prose');
     await page.keyboard.press('Escape');
 
     await worker.evaluate(async () => {
@@ -583,7 +593,7 @@ test('summarizes the selected subtree and handles bridge errors', async ({}, tes
     });
     await page.keyboard.press('s');
     await expect(dialog.getByRole('heading', { name: 'Local summary' })).toBeVisible();
-    expect(requests).toHaveLength(5);
+    expect((await hostState()).requests).toHaveLength(5);
     await page.keyboard.press('Escape');
 
     await page.reload();
@@ -593,24 +603,29 @@ test('summarizes the selected subtree and handles bridge errors', async ({}, tes
     await page.locator('.gfm-fold-nav-button').click();
     await page.keyboard.press('s');
     await expect(dialog.getByRole('button', { name: 'Regenerate' })).toBeVisible();
-    expect(requests).toHaveLength(5);
+    expect((await hostState()).requests).toHaveLength(5);
     await page.keyboard.press('Escape');
 
-    await worker.evaluate(async () => chrome.storage.local.set({ bridgeToken: 'wrong-token' }));
+    await setHost({ fail: true });
+    await worker.evaluate(async () => chrome.storage.local.set({ model: 'provider-error' }));
     await page.keyboard.press('s');
-    await expect(dialog).toContainText('Bridge token was rejected.');
+    await expect(dialog).toContainText('Copilot provider failed.');
     await expect(dialog.locator('.gfm-fold-summary-spinner')).toHaveCount(0);
     await page.keyboard.press('Escape');
 
-    await worker.evaluate(async () => chrome.storage.local.set({ bridgeUrl: 'http://127.0.0.1:1', bridgeToken: 'test-token' }));
+    await setHost({ fail: false, missing: true });
+    await worker.evaluate(async () => chrome.storage.local.set({ model: 'missing-helper' }));
     await page.keyboard.press('s');
-    await expect(dialog).toContainText('Cannot reach the local bridge.');
+    await expect(dialog).toContainText('Copilot helper is unavailable.');
     await page.keyboard.press('Escape');
+    const missingOptions = await context.newPage();
+    await missingOptions.goto(await worker.evaluate(() => chrome.runtime.getURL('options.html')));
+    await missingOptions.getByRole('button', { name: 'Check connection' }).click();
+    await expect(missingOptions.getByRole('status')).toContainText('Copilot helper is unavailable.');
+    await missingOptions.close();
     await page.keyboard.press('Escape');
     await expect(page.locator('.gfm-fold-nav-button')).toHaveAttribute('aria-pressed', 'false');
   } finally {
     await context.close();
-    server.closeAllConnections();
-    await new Promise<void>(resolve => server.close(() => resolve()));
   }
 });

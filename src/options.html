@@ -4,14 +4,13 @@
 <body>
   <main>
     <h1>Markdown Folding summaries</h1>
-    <p>Start the local bridge with <code>npm run bridge</code>, then paste the token printed by the bridge.</p>
+    <p>Run <code>./scripts/setup-macos.sh</code> once, load the installed extension, and sign in with <code>copilot login</code> or <code>gh auth login</code>. Rerun setup if you install <code>gh</code> later.</p>
     <form id="settings">
-      <label>Bridge address <input name="bridgeUrl" type="url" required></label>
-      <label>Bridge token <input name="bridgeToken" type="password" autocomplete="off" required></label>
       <label>Copilot model <input name="model" list="models" placeholder="Use Copilot default"><datalist id="models"></datalist></label>
       <button type="button" id="refresh-models">Load available models</button>
       <label>Text limit (characters) <input name="summaryLimit" type="number" min="2000" max="50000" step="1" required></label>
       <button type="submit">Save settings</button>
+      <button type="button" id="check-connection">Check connection</button>
     </form>
     <p id="status" role="status" aria-live="polite"></p>
   </main>

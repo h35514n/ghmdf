@@ -4,11 +4,11 @@ A lightweight Chrome extension that adds hierarchical folding to rendered Markdo
 
 ## Install
 
-1. Run `npm install` and `npm run build`.
+1. On macOS, run `./scripts/setup-macos.sh` once from this repository. It installs dependencies, builds the extension, and registers a Copilot helper that Chrome starts on demand. Use Node 20.19.x or 22.12 and newer.
 2. Open `chrome://extensions`, enable **Developer mode**, and choose **Load unpacked**.
-3. Select this repository's `dist` directory.
+3. Select `~/Library/Application Support/GFM Fold/extension`. If you installed an earlier unpacked version, remove it first: this release has a new fixed extension ID, so old folds, settings, and cached summaries are not transferred.
 
-The extension uses local storage and loopback access for summaries. It does not use the GitHub repository API. Pressing `s` in nav mode sends filtered section text through the local bridge to GitHub Copilot; ordinary folding never transmits document content.
+The extension uses local storage and Chrome native messaging for summaries. It does not use the GitHub repository API. Pressing `s` in nav mode sends filtered section text through the local helper to GitHub Copilot; ordinary folding never transmits document content.
 
 ## Use
 
@@ -20,18 +20,19 @@ Fold navigation also accepts Evil-style sequences: `z o` opens the current secti
 
 ## Copilot summaries
 
-1. Sign in to GitHub Copilot with the Copilot CLI. A Copilot account with SDK access is required.
-2. In this repository, run `npm run bridge` and keep the process running. The bridge binds only to `127.0.0.1` and prints a reusable token. It stores that token at `~/.gfm-fold/bridge-token`.
-3. Open the extension's **Options** page and paste the bridge token. Save settings. The default address is `http://127.0.0.1:43171`; if you start the bridge with `GFM_FOLD_BRIDGE_PORT`, update the options address. You can load available Copilot models or leave the model blank for the SDK default.
-4. Focus a heading in nav mode and press `s`. The selected section and its nested sections are summarized, including text hidden by folding. Close the modal with Escape to return to the selected heading.
+1. Sign in to GitHub Copilot with `copilot login` or authenticate the GitHub CLI with `gh auth login` as the same macOS user running the browser. The helper can use either CLI credential; signing in to GitHub in a browser or editor alone does not provide it. A Copilot account with SDK access is required. Setup records the installed `gh` directory in the helper's launch path, so rerun setup if you install or move `gh` later.
+2. Open the extension's **Options** page and choose **Check connection**. You can load available Copilot models or leave the model blank for the SDK default. The local helper starts only when Chrome requests it; no bridge token, address, or running terminal is needed.
+3. Focus a heading in nav mode and press `s`. The selected section and its nested sections are summarized, including text hidden by folding. Close the modal with Escape to return to the selected heading.
 
-The summary input includes headings and prose, lists, blockquotes, tables, and inline code. Links (including labels), images, diagrams, and code blocks are omitted. The default 12,000-character limit can be changed in Options. When input exceeds the limit, body blocks in deeper subsections are omitted first; the modal reports omissions. Summaries and source text are not saved by the extension. Copilot requests may count toward your Copilot usage.
+The summary input includes headings and prose, lists, blockquotes, tables, and inline code. Links (including labels), images, diagrams, and code blocks are omitted. The default 12,000-character limit can be changed in Options. When input exceeds the limit, body blocks in deeper subsections are omitted first; the modal reports omissions. Source text is not saved by the extension. Copilot requests may count toward your Copilot usage.
 The model is asked to answer “What is this section doing?” in fewer than 500 words. Its Markdown response is rendered in the modal; links and images in the response are not activated.
-The modal shows a spinner while summarizing. Successful summaries are cached locally for 24 hours using a hash of the filtered section text, section identity, model, and bridge identity. The cache holds at most 100 summaries or 1 MiB, whichever comes first. A cached summary shows **Regenerate** to request a fresh result. Errors and cancelled requests are never cached.
+The modal shows a spinner while summarizing. Successful summaries are cached locally for 24 hours using a hash of the filtered section text, section identity, model, and provider version. The cache holds at most 100 summaries or 1 MiB, whichever comes first. A cached summary shows **Regenerate** to request a fresh result. Errors and cancelled requests are never cached.
 
 ## Develop
 
 Run `npm run typecheck`, `npm test`, and `npm run build`. Browser tests use Chromium and the built extension: run `npx playwright install chromium` once, then `npm run test:browser`.
+
+The old HTTP bridge remains available for development with `npm run bridge`, but the extension uses the native helper. Rerun `./scripts/setup-macos.sh` after updating the repository or changing the installed Node path, then reload the extension in Chrome. To remove the helper and installed build, run `./scripts/uninstall-macos.sh`; remove the extension from Chrome separately.
 
 ## Limits
 

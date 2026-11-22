@@ -2,16 +2,16 @@ export const SUMMARY_CACHE_STORAGE_KEY = 'gfm-fold:summary-cache:v1';
 export const SUMMARY_CACHE_TTL_MS = 24 * 60 * 60 * 1_000;
 export const SUMMARY_CACHE_MAX_ENTRIES = 100;
 export const SUMMARY_CACHE_MAX_BYTES = 1024 * 1024;
-// Bump this when the bridge's summarization instructions change.
-const SUMMARY_PROMPT_VERSION = 1;
+// Bump this when the summarization instructions or provider identity change.
+const SUMMARY_PROMPT_VERSION = 2;
 
 export type SummaryCacheEntry = { summary: string; createdAt: number; lastAccessed: number };
 export type SummaryCache = Record<string, SummaryCacheEntry>;
 
 export async function summaryCacheKey(input: {
-  text: string; documentUrl: string; sectionId: string; model: string; bridgeUrl: string; bridgeToken: string;
+  text: string; documentUrl: string; sectionId: string; model: string;
 }): Promise<string> {
-  const values = [SUMMARY_PROMPT_VERSION, input.documentUrl, input.sectionId, input.text, input.model, input.bridgeUrl, input.bridgeToken];
+  const values = [SUMMARY_PROMPT_VERSION, 'copilot-native', input.documentUrl, input.sectionId, input.text, input.model];
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(values)));
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
 }
