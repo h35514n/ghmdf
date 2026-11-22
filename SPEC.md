@@ -125,7 +125,7 @@ Required behavior:
 - `?` opens a modal shortcut guide while the mode is active. Its close button or `Escape` closes the guide and returns focus to the selected heading while leaving the mode active.
 - Outside the guide, `Escape` leaves the mode and restores prior focus when possible. `Shift+Tab` leaves the mode and moves focus backward normally.
 - The entry shortcut is inactive in editable fields and open dialogs; navigation mode ends on client-side navigation or document rerender.
-- Place **Navigate** to the left of the **Folding** menu, centered at the top of the Markdown container. The controls stay visible while scrolling within the Markdown container, with clearance below GitHub's header, and leave view at the container's end. Entering the mode does not display the guide or an inline key-sequence hint.
+- Place **Navigate** to the left of the **Folding** menu, at the right edge of the top of the Markdown container. The controls stay visible while scrolling within the Markdown container, with clearance below GitHub's header, and leave view at the container's end. Entering the mode does not display the guide or an inline key-sequence hint.
 
 Intercept plain `Tab` only while fold-navigation mode is active and a disclosure button is selected. Keep native `Tab` behavior elsewhere, including inside the shortcut guide.
 

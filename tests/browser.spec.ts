@@ -85,12 +85,12 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
       await page.evaluate(() => window.scrollTo(0, 600));
       const toolbarTop = await page.locator('.gfm-fold-toolbar').evaluate(element => element.getBoundingClientRect().top);
       expect(toolbarTop).toBeCloseTo(96, 0);
-      const centerOffset = await page.locator('.gfm-fold-toolbar').evaluate(element => {
+      const rightOffset = await page.locator('.gfm-fold-toolbar').evaluate(element => {
         const toolbar = element.getBoundingClientRect();
         const parent = element.parentElement!.getBoundingClientRect();
-        return Math.abs((toolbar.left + toolbar.right - parent.left - parent.right) / 2);
+        return Math.abs(toolbar.right - parent.right);
       });
-      expect(centerOffset).toBeLessThan(2);
+      expect(rightOffset).toBeLessThan(2);
       await expect(page.locator('.gfm-fold-nav-button')).toBeInViewport();
       await expect(page.locator('.gfm-fold-toolbar select')).toBeInViewport();
       await page.evaluate(() => window.scrollTo(0, 1900));
