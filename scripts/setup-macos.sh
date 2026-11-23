@@ -83,5 +83,3 @@ if [[ "$already_installed" == true ]]; then
 else
   echo "In chrome://extensions, remove any old unpacked GFM Fold extension, then load: $extension_path"
 fi
-echo 'Use Check connection on the extension Options page. Existing Copilot CLI or gh sign-in is reused.'
-echo 'No terminal needs to remain open.'
