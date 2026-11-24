@@ -181,7 +181,7 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
 
       const navigationButton = page.locator('.gfm-fold-nav-button');
       await navigationButton.focus();
-      await expect(navigationButton).toHaveText('Nav ^⌥f');
+      await expect(navigationButton).toHaveText('Navigate ⌃⌥F');
       await page.keyboard.press('Alt+Shift+f');
       await expect(navigationButton).toHaveAttribute('aria-pressed', 'false');
       await page.keyboard.press('Alt+Control+f');
@@ -285,7 +285,7 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
       await expect(current).toHaveAttribute('aria-label', 'Collapse section: Three');
       await page.keyboard.press('Escape');
       await expect(navigationButton).toHaveAttribute('aria-pressed', 'false');
-      await expect(navigationButton).toHaveText('Nav ^⌥f');
+      await expect(navigationButton).toHaveText('Navigate ⌃⌥F');
       await expect(navigationButton).toBeFocused();
 
       await navigationButton.click();
@@ -351,14 +351,16 @@ for (const host of ['github.com', 'tenant.ghe.com']) {
       await expect(navigationButton).toHaveAttribute('aria-pressed', 'true');
       await page.keyboard.press('?');
       await expect(guide).toBeVisible();
-      await expect(guide.locator('.gfm-fold-nav-guide-row')).toHaveCount(18);
+      await expect(guide.locator('.gfm-fold-nav-guide-row')).toHaveCount(21);
+      await expect(guide).toContainText('Home / End');
+      await expect(guide).toContainText('Close this guide');
       await guide.getByRole('button', { name: 'Close' }).click();
       await expect(guide).toBeHidden();
       await expect(navigationButton).toHaveAttribute('aria-pressed', 'true');
       await expect(current).toBeFocused();
       await navigationButton.click();
       await expect(navigationButton).toHaveAttribute('aria-pressed', 'false');
-      await expect(navigationButton).toHaveText('Nav ^⌥f');
+      await expect(navigationButton).toHaveText('Navigate ⌃⌥F');
       await expect(current).toHaveCount(0);
       await navigationButton.click();
       await expect(navigationButton).toHaveAttribute('aria-pressed', 'true');
@@ -500,13 +502,18 @@ test('summarizes the selected subtree through native messaging', async ({}, test
     const setHost = (values: Record<string, unknown>) => worker.evaluate(values => Object.assign((globalThis as typeof globalThis & { fakeHost: object }).fakeHost, values), values);
     const options = await context.newPage();
     await options.goto(await worker.evaluate(() => chrome.runtime.getURL('options.html')));
+    await expect(options.getByText('Summaries send the selected section')).toBeVisible();
+    await options.getByLabel('Maximum text sent to Copilot (characters)').fill('1000');
+    await options.getByRole('button', { name: 'Save settings' }).click();
+    await expect(options.getByRole('status')).toHaveText('Enter a text limit from 2,000 to 50,000.');
+    await options.getByLabel('Maximum text sent to Copilot (characters)').fill('12000');
     await options.getByLabel('Copilot model').fill('test-model');
     await options.getByRole('button', { name: 'Save settings' }).click();
     await expect(options.getByRole('status')).toHaveText('Settings saved.');
     await options.getByRole('button', { name: 'Check connection' }).click();
-    await expect(options.getByRole('status')).toHaveText('Connected to Copilot helper.');
+    await expect(options.getByRole('status')).toHaveText('Copilot is ready.');
     await options.getByRole('button', { name: 'Load available models' }).click();
-    await expect(options.getByRole('status')).toHaveText('1 models available.');
+    await expect(options.getByRole('status')).toHaveText('1 model available.');
     await expect(options.locator('#models option')).toHaveAttribute('value', 'test-model');
     await options.close();
     const page = await context.newPage();
@@ -609,19 +616,19 @@ test('summarizes the selected subtree through native messaging', async ({}, test
     await setHost({ fail: true });
     await worker.evaluate(async () => chrome.storage.local.set({ model: 'provider-error' }));
     await page.keyboard.press('s');
-    await expect(dialog).toContainText('Copilot provider failed.');
+    await expect(dialog).toContainText('Could not create a summary. Check your Copilot sign-in and try again.');
     await expect(dialog.locator('.gfm-fold-summary-spinner')).toHaveCount(0);
     await page.keyboard.press('Escape');
 
     await setHost({ fail: false, missing: true });
     await worker.evaluate(async () => chrome.storage.local.set({ model: 'missing-helper' }));
     await page.keyboard.press('s');
-    await expect(dialog).toContainText('Copilot helper is unavailable.');
+    await expect(dialog).toContainText('Could not connect to Copilot. Run ./scripts/setup-macos.sh and check your Copilot sign-in.');
     await page.keyboard.press('Escape');
     const missingOptions = await context.newPage();
     await missingOptions.goto(await worker.evaluate(() => chrome.runtime.getURL('options.html')));
     await missingOptions.getByRole('button', { name: 'Check connection' }).click();
-    await expect(missingOptions.getByRole('status')).toContainText('Copilot helper is unavailable.');
+    await expect(missingOptions.getByRole('status')).toContainText('Could not connect to Copilot. Run ./scripts/setup-macos.sh and check your Copilot sign-in.');
     await missingOptions.close();
     await page.keyboard.press('Escape');
     await expect(page.locator('.gfm-fold-nav-button')).toHaveAttribute('aria-pressed', 'false');

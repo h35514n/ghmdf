@@ -2,6 +2,8 @@ import { DEFAULT_SUMMARY_LIMIT, MAX_SUMMARY_LIMIT, MIN_SUMMARY_LIMIT } from './s
 import { pruneSummaryCache, summaryCacheKey, SUMMARY_CACHE_STORAGE_KEY, type SummaryCache } from './summary-cache';
 
 const NATIVE_HOST = 'com.gfm_fold.host';
+class UserError extends Error {}
+const SETUP_ERROR = 'Could not connect to Copilot. Run ./scripts/setup-macos.sh and check your Copilot sign-in.';
 const activeRequests = new Map<string, AbortController>();
 const trustedStorage = chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
 void trustedStorage.then(() => chrome.storage.local.remove(['bridgeUrl', 'bridgeToken'])).catch(() => {});
@@ -35,11 +37,12 @@ async function settings(): Promise<Settings> {
 }
 
 function nativeRequest(message: object, signal?: AbortSignal): Promise<Record<string, unknown>> {
+  const kind = (message as { type?: string }).type;
   return new Promise((resolve, reject) => {
     if (signal?.aborted) { reject(signal.reason); return; }
     let port: chrome.runtime.Port;
     try { port = chrome.runtime.connectNative(NATIVE_HOST); }
-    catch { reject(new Error('Copilot helper is unavailable. Run the macOS setup command.')); return; }
+    catch { reject(new UserError(SETUP_ERROR)); return; }
     let settled = false;
     const finish = (error?: Error, result?: Record<string, unknown>) => {
       if (settled) return;
@@ -50,24 +53,32 @@ function nativeRequest(message: object, signal?: AbortSignal): Promise<Record<st
       if (error) reject(error);
       else resolve(result!);
     };
-    const onAbort = () => finish(signal?.reason instanceof Error ? signal.reason : new Error('Summary request cancelled.'));
-    const timeout = signal ? undefined : setTimeout(() => finish(new Error('Copilot helper timed out.')), 30_000);
+    const onAbort = () => finish(signal?.reason instanceof Error ? signal.reason : new UserError('Summary request cancelled.'));
+    const timeout = signal ? undefined : setTimeout(() => finish(new UserError('Copilot connection timed out. Try again.')), 30_000);
     signal?.addEventListener('abort', onAbort, { once: true });
     if (signal?.aborted) { onAbort(); return; }
     port.onMessage.addListener((value: unknown) => {
       if (!value || typeof value !== 'object' || !('ok' in value) || typeof value.ok !== 'boolean') {
-        finish(new Error('Copilot helper returned an invalid response.'));
+        finish(new UserError('Could not complete the Copilot request. Try again.'));
         return;
       }
       const result = value as Record<string, unknown>;
       if (result.ok) finish(undefined, result);
-      else finish(new Error(typeof result.error === 'string' ? result.error : 'Copilot request failed.'));
+      else {
+        if (typeof result.error === 'string') console.error('Copilot request failed:', result.error);
+        const detail = typeof result.error === 'string' ? result.error : '';
+        const message = /could not start/i.test(detail) ? SETUP_ERROR
+          : /model/i.test(detail) && kind === 'summarize' ? 'The selected Copilot model is unavailable. Choose another in Summary settings.'
+          : kind === 'summarize' ? 'Could not create a summary. Check your Copilot sign-in and try again.'
+          : 'Could not connect to Copilot. Check your Copilot sign-in and try again.';
+        finish(new UserError(message));
+      }
     });
     port.onDisconnect.addListener(() => {
-      if (!settled) finish(new Error('Copilot helper is unavailable. Run the macOS setup command and check Copilot sign-in.'));
+      if (!settled) finish(new UserError(SETUP_ERROR));
     });
     try { port.postMessage(message); }
-    catch { finish(new Error('Could not send a request to the Copilot helper.')); }
+    catch { finish(new UserError('Could not send a request to Copilot. Try again.')); }
   });
 }
 
@@ -113,31 +124,31 @@ async function handle(message: unknown, sender: chrome.runtime.MessageSender): P
   if (message.type === 'summary:start' && 'requestId' in message && typeof message.requestId === 'string' && 'text' in message && typeof message.text === 'string' && 'documentUrl' in message && typeof message.documentUrl === 'string' && 'sectionId' in message && typeof message.sectionId === 'string') {
     const controller = new AbortController();
     activeRequests.set(message.requestId, controller);
-    const timeout = setTimeout(() => controller.abort(new Error('Summary request timed out.')), 120_000);
+    const timeout = setTimeout(() => controller.abort(new UserError('Summary timed out. Try again.')), 120_000);
     try {
       const config = await settings();
-      if (!message.text.trim() || message.text.length > config.summaryLimit) throw new Error('Summary text exceeds the configured limit.');
+      if (!message.text.trim() || message.text.length > config.summaryLimit) throw new UserError('Section text exceeds the limit. Increase it in Summary settings.');
       const key = await summaryCacheKey({ text: message.text, documentUrl: message.documentUrl, sectionId: message.sectionId, model: config.model });
-      if (controller.signal.aborted) throw new Error('Summary request cancelled.');
+      if (controller.signal.aborted) throw new UserError('Summary request cancelled.');
       if (!('force' in message && message.force === true)) {
         const cached = await cacheTransaction(cache => {
           const entry = cache[key];
           if (entry) entry.lastAccessed = Date.now();
           return entry?.summary;
         }).catch(() => undefined);
-        if (controller.signal.aborted) throw new Error('Summary request cancelled.');
+        if (controller.signal.aborted) throw new UserError('Summary request cancelled.');
         if (cached) return { ok: true, summary: cached, cached: true };
       }
       const result = await nativeRequest({ type: 'summarize', text: message.text, model: config.model }, controller.signal);
       if (!result || typeof result !== 'object' || !('summary' in result) || typeof result.summary !== 'string' || !result.summary.trim()) {
-        throw new Error('Copilot helper returned an empty summary.');
+        throw new UserError('Copilot returned no summary. Try again.');
       }
       const summary = result.summary;
-      if (controller.signal.aborted) throw new Error('Summary request cancelled.');
+      if (controller.signal.aborted) throw new UserError('Summary request cancelled.');
       await cacheTransaction(cache => {
         if (!controller.signal.aborted) cache[key] = { summary, createdAt: Date.now(), lastAccessed: Date.now() };
       }).catch(() => {});
-      if (controller.signal.aborted) throw new Error('Summary request cancelled.');
+      if (controller.signal.aborted) throw new UserError('Summary request cancelled.');
       return { ok: true, summary, cached: false };
     } finally {
       clearTimeout(timeout);
@@ -148,6 +159,9 @@ async function handle(message: unknown, sender: chrome.runtime.MessageSender): P
 }
 
 chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {
-  void handle(message, _sender).then(sendResponse, error => sendResponse({ ok: false, error: error instanceof Error ? error.message : 'Unexpected extension error.' }));
+  void handle(message, _sender).then(sendResponse, error => {
+    if (!(error instanceof UserError)) console.error('Extension request failed:', error);
+    sendResponse({ ok: false, error: error instanceof UserError ? error.message : 'Unexpected extension error. Try again.' });
+  });
   return true;
 });

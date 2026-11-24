@@ -62,9 +62,9 @@ export function extractSummary(section: Section, limit = DEFAULT_SUMMARY_LIMIT):
   };
   visit(section, 0);
   const body = parts.filter(part => !part.heading);
-  if (!body.length) throw new SummaryContentError('This section has no eligible prose to summarize.');
+  if (!body.length) throw new SummaryContentError('This section has no supported text to summarize.');
   const headingsLength = render(parts.filter(part => part.heading)).length;
-  if (headingsLength > limit) throw new SummaryContentError('The headings alone exceed the text limit. Increase it in extension options.');
+  if (headingsLength > limit) throw new SummaryContentError('Section headings exceed the text limit. Increase it in Summary settings.');
   const removable = [...body].sort((a, b) => b.depth - a.depth || b.order - a.order);
   let text = render(parts);
   let omittedBlocks = 0;
@@ -76,6 +76,6 @@ export function extractSummary(section: Section, limit = DEFAULT_SUMMARY_LIMIT):
     omittedCharacters += part.text.length;
     text = render(parts);
   }
-  if (!body.some(part => part.kept)) throw new SummaryContentError('No prose fits within the text limit. Increase it in extension options.');
+  if (!body.some(part => part.kept)) throw new SummaryContentError('No section text fits within the limit. Increase it in Summary settings.');
   return { text, omittedBlocks, omittedCharacters };
 }

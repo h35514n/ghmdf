@@ -24,22 +24,22 @@ form.addEventListener('submit', event => {
 });
 
 document.querySelector<HTMLButtonElement>('#refresh-models')!.addEventListener('click', () => {
-  status.textContent = 'Loading models…';
+  status.textContent = 'Loading Copilot models…';
   void chrome.runtime.sendMessage({ type: 'models:list' }).then((response: { ok: boolean; result?: { models?: string[] }; error?: string }) => {
-    if (!response.ok) throw new Error(response.error || 'Could not load models.');
+    if (!response.ok) { status.textContent = response.error || 'Could not load models.'; return; }
     modelList.replaceChildren(...(response.result?.models ?? []).map(id => {
       const option = document.createElement('option');
       option.value = id;
       return option;
     }));
-    status.textContent = `${response.result?.models?.length ?? 0} models available.`;
-  }).catch(error => { status.textContent = error instanceof Error ? error.message : 'Could not load models.'; });
+    const count = response.result?.models?.length ?? 0;
+    status.textContent = `${count} ${count === 1 ? 'model' : 'models'} available.`;
+  }).catch(() => { status.textContent = 'Could not load models. Try again.'; });
 });
 
 document.querySelector<HTMLButtonElement>('#check-connection')!.addEventListener('click', () => {
-  status.textContent = 'Checking Copilot helper…';
+  status.textContent = 'Checking Copilot connection…';
   void chrome.runtime.sendMessage({ type: 'summary:check-connection' }).then((response: { ok: boolean; models?: number; error?: string }) => {
-    if (!response.ok) throw new Error(response.error || 'Could not connect to Copilot helper.');
-    status.textContent = 'Connected to Copilot helper.';
-  }).catch(error => { status.textContent = error instanceof Error ? error.message : 'Could not connect to Copilot helper.'; });
+    status.textContent = response.ok ? 'Copilot is ready.' : response.error || 'Could not connect to Copilot. Try again.';
+  }).catch(() => { status.textContent = 'Could not connect to Copilot. Try again.'; });
 });

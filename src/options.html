@@ -4,11 +4,12 @@
 <body>
   <main>
     <h1>Markdown Folding summaries</h1>
-    <p>Run <code>./scripts/setup-macos.sh</code> once, load the installed extension, and sign in with <code>copilot login</code> or <code>gh auth login</code>. Rerun setup if you install <code>gh</code> later.</p>
-    <form id="settings">
+    <p>To use summaries on macOS, run <code>./scripts/setup-macos.sh</code> from the project folder. Sign in with <code>copilot login</code> or <code>gh auth login</code>. Run setup again if you install or move <code>gh</code>.</p>
+    <p>Summaries send the selected section's supported text to Copilot and may count toward your Copilot usage.</p>
+    <form id="settings" novalidate>
       <label>Copilot model <input name="model" list="models" placeholder="Use Copilot default"><datalist id="models"></datalist></label>
       <button type="button" id="refresh-models">Load available models</button>
-      <label>Text limit (characters) <input name="summaryLimit" type="number" min="2000" max="50000" step="1" required></label>
+      <label>Maximum text sent to Copilot (characters) <input name="summaryLimit" type="number" min="2000" max="50000" step="1" required></label>
       <button type="submit">Save settings</button>
       <button type="button" id="check-connection">Check connection</button>
     </form>

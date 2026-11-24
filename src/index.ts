@@ -1,11 +1,13 @@
 import { applyVisibility, buildDocument, cleanupDocument, setAll, type FoldDocument, type Section } from './folding';
-import { extractSummary } from './summary';
+import { extractSummary, SummaryContentError } from './summary';
 import { renderSummaryMarkdown } from './summary-markdown';
 
 const active = new Map<HTMLElement, Controller>();
 const memory = new Map<string, string[]>();
 let navigationController: Controller | null = null;
 let scanQueued = false;
+
+class DisplayError extends Error {}
 
 function isEntryShortcut(event: KeyboardEvent): boolean {
   return event.code === 'KeyF' && event.altKey && event.ctrlKey && !event.shiftKey && !event.metaKey;
@@ -154,8 +156,8 @@ class Controller {
     const navigationButton = document.createElement('button');
     navigationButton.type = 'button';
     navigationButton.className = 'gfm-fold-nav-button';
-    navigationButton.textContent = 'Nav ^⌥f';
-    navigationButton.title = 'Navigate headings (Alt+Ctrl+F)';
+    navigationButton.textContent = 'Navigate ⌃⌥F';
+    navigationButton.title = 'Navigate headings (Ctrl+Alt+F)';
     navigationButton.setAttribute('aria-pressed', 'false');
     navigationButton.addEventListener('click', () => {
       if (navigationController === this) this.exitNavigation(true);
@@ -179,10 +181,12 @@ class Controller {
     const guide: [string, string][] = [
       ['j / k', 'Next / previous heading'],
       ['g g / G', 'First / last heading'],
-      ['h / l', 'Collapse / expand or move to parent / child'],
-      ['Shift+← / →', 'Collapse / expand all'],
-      ['Enter / Space', 'Toggle section'],
-      ['Tab', 'Toggle section'],
+      ['Home / End', 'First / last heading'],
+      ['h', 'Collapse section or move to parent'],
+      ['l', 'Expand section or move to first child'],
+      ['Shift+←', 'Collapse all sections'],
+      ['Shift+→', 'Expand all sections'],
+      ['Enter / Space / Tab', 'Toggle section'],
       ['z o', 'Open section'],
       ['z c', 'Close section'],
       ['z r', 'Open all sections'],
@@ -192,8 +196,9 @@ class Controller {
       ['z z', 'Center selected heading'],
       ['z t', 'Place selected heading at top'],
       ['z b', 'Place selected heading at bottom'],
-      ['s', 'Summarize selected section'],
-      ['Esc', 'Leave navigation'],
+      ['s', 'Summarize selected section with Copilot'],
+      ['?', 'Show this guide'],
+      ['Esc', 'Close this guide'],
       ['Shift+Tab', 'Leave and move focus back'],
     ];
     for (const [keys, description] of guide) {
@@ -242,9 +247,9 @@ class Controller {
     settingsButton.addEventListener('click', () => {
       void chrome.runtime.sendMessage({ type: 'summary:open-settings' }).then(
         (response: { ok: boolean; error?: string } | undefined) => {
-          if (!response?.ok && this.summaryBody) this.summaryBody.textContent = response?.error || 'Could not open summary settings.';
+          if (!response?.ok && this.summaryBody) this.summaryBody.textContent = response?.error || 'Could not open Summary settings.';
         },
-        () => { if (this.summaryBody) this.summaryBody.textContent = 'Could not open summary settings.'; },
+        () => { if (this.summaryBody) this.summaryBody.textContent = 'Could not open Summary settings.'; },
       );
     });
     summaryDialog.append(summaryHeader, summaryOmission, summaryBody, regenerateButton, settingsButton);
@@ -288,17 +293,17 @@ class Controller {
     if (!this.summaryDialog.open) this.summaryDialog.showModal();
     try {
       const settings: { ok: boolean; limit?: number; error?: string } = await chrome.runtime.sendMessage({ type: 'summary:settings' });
-      if (!settings.ok || !settings.limit) throw new Error(settings.error || 'Could not read summary settings.');
+      if (!settings.ok || !settings.limit) throw new DisplayError(settings.error || 'Could not read Summary settings.');
       if (this.summaryRequestId !== requestId) return;
       const payload = extractSummary(section, settings.limit);
-      if (payload.omittedBlocks) this.summaryOmission.textContent = `${payload.omittedBlocks} text block${payload.omittedBlocks === 1 ? '' : 's'} omitted (${payload.omittedCharacters.toLocaleString()} characters) to fit the limit.`;
+      if (payload.omittedBlocks) this.summaryOmission.textContent = `To fit your text limit, ${payload.omittedBlocks} text block${payload.omittedBlocks === 1 ? ' was' : 's were'} omitted (${payload.omittedCharacters.toLocaleString()} characters).`;
       const response: { ok: boolean; summary?: string; cached?: boolean; error?: string } = await chrome.runtime.sendMessage({ type: 'summary:start', requestId, text: payload.text, documentUrl: `${location.origin}${location.pathname}`, sectionId: section.id, force });
       if (this.summaryRequestId !== requestId) return;
-      if (!response.ok || !response.summary) throw new Error(response.error || 'Copilot returned no summary.');
+      if (!response.ok || !response.summary) throw new DisplayError(response.error || 'Copilot returned no summary. Try again.');
       this.summaryBody.innerHTML = renderSummaryMarkdown(response.summary);
       this.summaryRegenerate.hidden = !response.cached;
     } catch (error) {
-      if (this.summaryRequestId === requestId) this.summaryBody.textContent = error instanceof Error ? error.message : 'Could not summarize this section.';
+      if (this.summaryRequestId === requestId) this.summaryBody.textContent = error instanceof SummaryContentError || error instanceof DisplayError ? error.message : 'Could not create a summary. Try again.';
     } finally {
       if (this.summaryRequestId === requestId) this.summaryRequestId = undefined;
     }
@@ -312,8 +317,8 @@ class Controller {
 
   private setNavigationButton(active: boolean): void {
     if (!this.navigationButton) return;
-    this.navigationButton.textContent = active ? 'Exit ⎋' : 'Nav ^⌥f';
-    this.navigationButton.title = active ? 'Exit heading navigation' : 'Navigate headings (Alt+Ctrl+F)';
+    this.navigationButton.textContent = active ? 'Exit ⎋' : 'Navigate ⌃⌥F';
+    this.navigationButton.title = active ? 'Exit heading navigation' : 'Navigate headings (Ctrl+Alt+F)';
     this.navigationButton.setAttribute('aria-pressed', String(active));
   }
 

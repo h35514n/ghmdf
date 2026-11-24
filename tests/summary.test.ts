@@ -49,10 +49,10 @@ describe('summary extraction', () => {
     expect(() => extractSummary(empty.sections[0])).toThrow(SummaryContentError);
     cleanupDocument(empty);
     const hugeHeading = fixture(`<h1>${'H'.repeat(2_100)}</h1><p>body</p>`);
-    expect(() => extractSummary(hugeHeading.sections[0], 2_000)).toThrow('headings alone');
+    expect(() => extractSummary(hugeHeading.sections[0], 2_000)).toThrow('Section headings exceed');
     cleanupDocument(hugeHeading);
     const hugeBody = fixture(`<h1>Root</h1><p>${'B'.repeat(2_100)}</p>`);
-    expect(() => extractSummary(hugeBody.sections[0], 2_000)).toThrow('No prose fits');
+    expect(() => extractSummary(hugeBody.sections[0], 2_000)).toThrow('No section text fits');
     cleanupDocument(hugeBody);
   });
 });
